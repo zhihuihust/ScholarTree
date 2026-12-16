@@ -136,11 +136,10 @@ svg { display: block; }
 }
 .new-research:hover { background: #e8e4ff; }
 .new-research:focus-visible { outline-offset: -3px; }
-.side-heading { color: var(--muted); font-size: 11px; font-weight: 730; padding: 0 7px; margin: 12px 0 4px; }
 .empty-history { color: var(--quiet); font-size: 12px; padding: 7px 6px; }
 .history-list {
   display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px;
-  flex: 1 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: thin;
+  flex: 1 1 auto; min-height: 0; margin-top: 8px; overflow: hidden auto; scrollbar-width: thin;
 }
 #saved-history { display: contents; }
 .history-item {
@@ -224,8 +223,8 @@ svg { display: block; }
   .new-research-label, .brand-text, .footer-label, .empty-history {
     white-space: nowrap; transition: opacity 180ms ease;
   }
-  .side-heading, .history-group, .empty-history { overflow: hidden; }
-  .side-heading, .history-group {
+  .history-group, .empty-history { overflow: hidden; }
+  .history-group {
     white-space: nowrap; transition: opacity var(--sidebar-width-transition);
   }
   /* Keep the history viewport the same height, including when it is scrolled to the end. */
@@ -244,7 +243,7 @@ svg { display: block; }
   .sidebar-collapsed:not(.sidebar-peek) #sidebar-toggle { width: 0; opacity: 0; pointer-events: none; }
   .sidebar-collapsed:not(.sidebar-peek) #brand { width: 38px; padding: 0; }
   .sidebar-collapsed:not(.sidebar-peek) :is(.new-research, .sidebar-action) { width: 38px; }
-  .sidebar-collapsed:not(.sidebar-peek) :is(.new-research-label, .brand-text, .footer-label, .side-heading,
+  .sidebar-collapsed:not(.sidebar-peek) :is(.new-research-label, .brand-text, .footer-label,
     .history-group, .empty-history, .sidebar-divider, .corpus-card, #language-switch) {
     opacity: 0; pointer-events: none;
   }
@@ -368,8 +367,8 @@ svg { display: block; }
 }
 .preset:hover { border-color: #aca4f0; box-shadow: var(--shadow); }
 .preset strong, .preset small { display: block; }
-.preset strong { font-size: 13px; line-height: 1.4; margin: 0 0 3px; }
-.preset-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.preset strong { font-size: 13px; line-height: 1.4; margin: 0 0 7px; }
+.preset-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 22px; }
 .preset small { color: var(--quiet); font-size: 12px; line-height: 1.4; }
 .preset-arrow { color: #71809a; font-size: 13px; padding-top: 3px; }
 .preset:hover .preset-arrow { color: var(--indigo); }

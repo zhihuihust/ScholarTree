@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216j";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261216j";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216l";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261216l";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -525,9 +525,11 @@ function renderShowcases() {
     button.dataset.showcase = run.showcase_id;
     const copy = el("span", "preset-copy");
     const meta = el("span", "preset-meta");
-    meta.append(el("small", null, label("showcaseCounts", {
-      nodes: number(run.node_count), citations: number(run.citation_count), papers: number(run.paper_count),
-    })));
+    meta.append(
+      badge(label("showcaseNodes", { count: number(run.node_count) })),
+      badge(label("showcaseCitations", { count: number(run.citation_count) })),
+      badge(label("showcasePapers", { count: number(run.paper_count) })),
+    );
     if (run.has_ablation) meta.append(badge(label("ablation"), "green"));
     copy.append(el("strong", null, run.topic), meta);
     const arrow = el("span", "preset-arrow");

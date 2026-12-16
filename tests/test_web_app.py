@@ -54,7 +54,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'name="max_depth" type="hidden" value="3"' in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261216j"' in home.text
+            assert f'/static/{name}?v=20261216l"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -83,7 +83,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        assert client.get("/static/app.js").text.count("?v=20261216j") == 2
+        assert client.get("/static/app.js").text.count("?v=20261216l") == 2
         presets = client.get("/api/presets").json()
         assert set(presets) == {"zh", "en"}
         assert all(len(set(topics)) == 4 for topics in presets.values())
