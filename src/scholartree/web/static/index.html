@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f9">
+  <title>ScholarTree</title>
+  <link rel="icon" href="/static/favicon.svg?v=20261208k" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208k">
+  <script type="module" src="/static/app.js?v=20261208k"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to research</a>
+  <header class="topbar">
+    <button id="mobile-sidebar-toggle" class="icon-button" type="button"
+      data-icon="sidebar" aria-label="Show sidebar" aria-expanded="false" aria-controls="sidebar"></button>
+    <button id="mobile-brand" class="brand" type="button" data-label="home" aria-label="Research home">
+      <span class="brand-icon" data-icon="tree"></span><span>ScholarTree</span>
+    </button>
+  </header>
+  <div class="shell">
+    <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" hidden
+      tabindex="-1" data-label="hideSidebar" aria-label="Hide sidebar"></button>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <button id="brand" class="brand" type="button" data-label="home" data-title="home" aria-label="Research home">
+          <span class="brand-icon" data-icon="tree"></span><span class="brand-text">ScholarTree</span>
+        </button>
+        <button id="sidebar-toggle" class="icon-button" type="button" data-icon="sidebar"
+          aria-label="Hide sidebar" aria-expanded="true" aria-controls="sidebar"></button>
+      </div>
+      <div class="sidebar-content">
+        <button id="new-research" class="new-research" type="button" data-label="newResearch"
+          data-title="newResearch" aria-label="New Research">
+          <span data-icon="plus"></span><span class="new-research-label" data-i18n="newResearch">New Research</span>
+        </button>
+        <h2 class="side-heading"><span data-icon="history"></span>
+          <span data-i18n="history">Research History</span></h2>
+        <div id="history" class="history-list" role="region" data-label="history" aria-label="Research History">
+          <div id="running-job" class="history-item running-job" hidden>
+            <button id="open-running-job" class="history-open" type="button">
+              <span id="running-topic" class="history-title"></span>
+              <span class="history-icon" data-icon="document"></span>
+              <span class="history-badges"><span class="running-dot" aria-hidden="true"></span>
+                <span id="running-count" class="badge"></span></span>
+            </button>
+            <button id="stop-running-job" class="stop-run" type="button" data-i18n="stopRun">Stop</button>
+          </div>
+          <div id="saved-history"></div>
+        </div>
+        <div class="sidebar-divider" aria-hidden="true"></div>
+        <section class="corpus-card" aria-labelledby="corpus-title">
+          <h2 id="corpus-title"><span data-icon="network"></span>
+            <span data-i18n="literatureNetwork">Literature data network</span></h2>
+          <div id="corpus-status"></div>
+        </section>
+      </div>
+      <footer class="sidebar-footer">
+        <div id="language-switch" class="language-switch" role="group" data-label="language" aria-label="Language">
+          <button type="button" data-lang="zh" lang="zh">中文</button>
+          <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+        </div>
+        <button id="rail-language" class="icon-button rail-language" type="button"></button>
+        <button id="open-settings" class="sidebar-action" type="button" data-label="apiSettings">
+          <span data-icon="settings"></span><span class="footer-label" data-i18n="apiSettings">API Settings</span>
+          <i class="status-dot" id="api-status" aria-hidden="true"></i>
+        </button>
+        <button id="sign-in" class="sidebar-action" type="button" data-label="signIn" data-title="signIn">
+          <span data-icon="user"></span><span class="footer-label" data-i18n="signIn">Sign In</span>
+        </button>
+        <details id="account" class="account" hidden>
+          <summary class="sidebar-action account-chip"><span id="avatar" class="avatar" aria-hidden="true"></span>
+            <span id="account-name" class="footer-label"></span><span class="footer-label" data-icon="chevron"></span>
+          </summary>
+          <div class="account-menu">
+            <button id="logout" type="button"><span data-icon="logout"></span>
+              <span data-i18n="signOut">Sign Out</span></button>
+          </div>
+        </details>
+      </footer>
+    </aside>
+    <main id="main" tabindex="-1">
+      <button id="background-run" class="background-run" type="button" hidden>
+        <span class="running-dot" aria-hidden="true"></span><span id="background-run-text"></span>
+      </button>
+      <section id="home" class="home">
+        <div class="home-inner">
+          <div class="hero">
+            <div class="hero-mark" aria-hidden="true"><span data-icon="tree"></span></div>
+            <h1 data-i18n="hero">Research you can trace.</h1>
+            <p data-i18n="heroDescription">Turn a question into an academic survey with hybrid retrieval,
+              a hierarchical evidence tree, and a source for every traceable citation.</p>
+          </div>
+          <form id="research-form" class="search-card">
+            <label class="sr-only" for="topic" data-i18n="topicLabel">Research question</label>
+            <textarea id="topic" name="topic" rows="2" required maxlength="1500"
+              data-placeholder="searchPlaceholder" placeholder="What would you like to research?"></textarea>
+            <div class="search-controls">
+              <div class="search-options">
+                <button id="model-picker-btn" class="picker-trigger" type="button" popovertarget="model-picker-menu"
+                  aria-haspopup="menu" aria-controls="model-picker-menu" aria-expanded="false">
+                  <span class="picker-value">Select model</span><span data-icon="chevron"></span>
+                </button>
+                <div id="model-picker-menu" class="picker-menu" role="menu" popover data-label="model"></div>
+                <button id="depth-picker-btn" class="picker-trigger" type="button" popovertarget="depth-picker-menu"
+                  aria-haspopup="menu" aria-controls="depth-picker-menu" aria-expanded="false">
+                  <span class="picker-value">Standard 2L</span><span data-icon="chevron"></span>
+                </button>
+                <div id="depth-picker-menu" class="picker-menu" role="menu" popover data-label="depthLabel"></div>
+                <input id="research-depth" name="max_depth" type="hidden" value="2">
+                <label class="compare-toggle" data-title="compareHint">
+                  <input id="compare" name="compare" type="checkbox">
+                  <span data-i18n="compare">Flat Ablation</span>
+                </label>
+              </div>
+              <button id="run-button" class="primary run-button" type="submit">
+                <span data-i18n="runResearch">Research</span><span data-icon="send"></span>
+              </button>
+            </div>
+          </form>
+          <p id="research-error" class="form-message error" role="alert" hidden></p>
+          <section id="recommendations" class="recommendations" aria-labelledby="recommended-title">
+            <h2 id="recommended-title" data-i18n="recommended">Featured Showcases</h2>
+            <div id="showcase-list" class="preset-grid"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <div class="workspace-main">
+          <header class="workspace-header">
+            <div class="workspace-breadcrumb">
+              <span data-i18n="researchRun">Research run</span>
+              <span id="result-mode" class="badge"></span>
+              <button id="rerun-showcase" class="secondary rerun-showcase" type="button"
+                data-i18n="rerunShowcase" hidden>Re-run with selected model</button>
+              <button id="stop-run" class="stop-run" type="button" data-i18n="stopRun" hidden>Stop</button>
+              <button id="open-inspector" type="button" class="secondary mobile-tree-button">
+                <span data-icon="tree"></span><span data-i18n="evidenceTree">Evidence tree</span>
+              </button>
+            </div>
+            <h1 id="result-topic"></h1>
+            <div class="branch-bar">
+              <div id="branch-strip" class="branch-strip" role="group" data-label="branchStatus"></div>
+              <span id="run-clock" class="run-clock"></span>
+            </div>
+            <nav class="workspace-tabs" role="tablist" data-label="resultViews">
+              <button type="button" role="tab" id="tab-survey" data-tab="survey"
+                aria-controls="panel-survey" aria-selected="true">
+                <span data-icon="activity"></span><span data-i18n="survey">Timeline &amp; Survey</span>
+              </button>
+              <button type="button" role="tab" id="tab-literature" data-tab="literature"
+                aria-controls="panel-literature" aria-selected="false" tabindex="-1">
+                <span data-icon="book"></span><span data-i18n="literaturePool">Literature Pool</span>
+                <span id="pool-count" class="tab-count"></span>
+              </button>
+              <button type="button" role="tab" id="tab-ablation" data-tab="ablation"
+                aria-controls="panel-ablation" aria-selected="false" tabindex="-1">
+                <span data-icon="chart"></span><span data-i18n="ablation">HET vs Flat</span>
+              </button>
+            </nav>
+          </header>
+          <div id="workspace-scroll" class="workspace-scroll">
+            <p id="workspace-error" class="form-message error" role="alert" hidden></p>
+            <div id="panel-survey" role="tabpanel" aria-labelledby="tab-survey">
+              <details id="timeline-drawer" class="timeline-drawer" open>
+                <summary id="timeline-summary"></summary>
+                <div class="section-heading timeline-status">
+                  <span id="execution-status" role="status"></span>
+                </div>
+                <div id="timeline" class="timeline"></div>
+              </details>
+              <section id="survey-section" class="survey-section" hidden>
+                <div class="section-heading">
+                  <h2 data-i18n="academicSurvey">Academic survey</h2>
+                  <span id="survey-streaming" class="survey-streaming" data-i18n="writer_started" role="status" hidden>Writing survey</span>
+                </div>
+                <article id="survey-content" class="report-card"></article>
+              </section>
+            </div>
+            <div id="panel-literature" role="tabpanel" aria-labelledby="tab-literature" hidden>
+              <div class="section-heading">
+                <h2 data-i18n="literaturePool">Literature Pool</h2><span id="filtered-count"></span>
+              </div>
+              <div class="pool-filters">
+                <label class="pool-search"><span data-icon="search"></span>
+                  <input id="paper-search" type="search" data-label="searchPapers"
+                    data-placeholder="searchPapers" placeholder="Search retrieved papers">
+                </label>
+                <select id="paper-source" data-label="source"></select>
+              </div>
+              <div id="paper-grid" class="paper-grid"></div>
+            </div>
+            <div id="panel-ablation" role="tabpanel" aria-labelledby="tab-ablation" class="ablation" hidden></div>
+          </div>
+          <div class="composer">
+            <div id="workspace-composer"></div>
+          </div>
+        </div>
+        <div id="pane-splitter" class="pane-splitter" role="separator" tabindex="0"
+          aria-orientation="vertical" aria-controls="inspector" data-label="resizeTree"></div>
+        <aside id="inspector" class="inspector" aria-labelledby="inspector-heading">
+          <section id="tree-panel" class="tree-panel">
+            <div class="panel-heading">
+              <h2 id="inspector-heading"><span data-icon="tree"></span>
+                <span data-i18n="evidenceTree">Evidence tree</span></h2>
+              <span id="tree-count" class="badge"></span>
+            </div>
+            <div id="mini-tree" class="tree-frame">
+              <div class="tree-toolbar">
+                <div class="tree-legend">
+                  <span class="legend-item"><span class="legend-dot exploring"></span><span data-i18n="exploring">Exploring</span></span>
+                  <span class="legend-item"><span class="legend-dot split"></span><span data-i18n="split">Split</span></span>
+                  <span class="legend-item"><span class="legend-dot leaf_confirmed"></span><span data-i18n="leaf_confirmed">Confirmed leaf</span></span>
+                  <span class="legend-item"><span class="legend-dot aggregate"></span><span data-i18n="alignLegend">Table alignment</span></span>
+                  <span class="legend-item"><span class="legend-dot citation"></span><span data-i18n="citationLegend">Citation trace</span></span>
+                  <span class="legend-item"><span class="legend-dot aborted"></span><span data-i18n="aborted">Aborted</span></span>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div id="inspector-splitter" class="inspector-splitter" role="separator" tabindex="0"
+            aria-orientation="horizontal" aria-controls="inspector-detail" data-label="resizeInspector"></div>
+          <div id="inspector-detail" class="inspector-detail">
+            <section id="node-detail" class="detail-panel"></section>
+            <section id="citation-detail" class="detail-panel" aria-live="polite" hidden></section>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <div class="dialog-header">
+        <div class="dialog-icon" data-icon="settings"></div>
+        <button type="button" class="icon-button" data-close data-icon="close" data-label="close"></button>
+      </div>
+      <h2 id="settings-title" data-i18n="apiSettings">API Settings</h2>
+      <p class="dialog-help" data-i18n="settingsHelp">Connect a provider to run live research.</p>
+      <p id="settings-required" class="form-message notice" data-i18n="API_KEY_REQUIRED" hidden></p>
+      <label for="profile-picker" data-i18n="savedModels">Saved model profiles</label>
+      <select id="profile-picker"></select>
+      <label for="profile-name" data-i18n="profileName">Profile name</label>
+      <input id="profile-name" name="name" required maxlength="120">
+      <label for="provider" data-i18n="provider">Provider</label>
+      <select id="provider" name="provider" required></select>
+      <label for="base-url" data-i18n="baseUrl">Base URL</label>
+      <input id="base-url" name="base_url" type="url" required placeholder="https://…" maxlength="2048">
+      <label for="model" data-i18n="model">Model</label>
+      <input id="model" name="model" required maxlength="256">
+      <label for="api-key" data-i18n="apiKey">API key</label>
+      <div class="password-field">
+        <input id="api-key" name="api_key" type="password" autocomplete="off" maxlength="4096"
+          spellcheck="false">
+        <button id="toggle-key" type="button" class="icon-button" data-icon="eye"
+          data-label="showKey"></button>
+      </div>
+      <p id="key-source" class="field-hint"></p>
+      <label class="compare-toggle thinking-toggle">
+        <input id="disable-thinking" type="checkbox" checked>
+        <span data-i18n="disableThinking">Disable Thinking Mode (Recommended for faster runs)</span>
+      </label>
+      <label id="clear-key-row" class="compare-toggle clear-key" hidden>
+        <input id="clear-key" type="checkbox"><span data-i18n="clearKey">Remove configured key</span>
+      </label>
+      <p id="settings-message" class="form-message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="delete-profile" type="button" class="secondary delete-profile"
+          data-i18n="delete" hidden>Delete</button>
+        <button id="test-connection" type="button" class="secondary">
+          <span data-icon="bolt"></span><span data-i18n="testConnection">Test Connection</span></button>
+        <button id="save-settings" type="submit" class="primary" data-i18n="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form">
+      <div class="dialog-header">
+        <div class="dialog-icon" data-icon="user"></div>
+        <button type="button" class="icon-button" data-close data-icon="close" data-label="close"></button>
+      </div>
+      <h2 id="auth-title" data-i18n="signIn">Sign In</h2>
+      <p class="dialog-help" data-i18n="authHelp">Keep your research history and API settings with your account.</p>
+      <div class="auth-switch" role="group" data-label="accountAction">
+        <button type="button" data-auth="login" aria-pressed="true" data-i18n="signIn">Sign In</button>
+        <button type="button" data-auth="register" aria-pressed="false" data-i18n="register">Register</button>
+      </div>
+      <label for="username" data-i18n="username">Username</label>
+      <input id="username" name="username" required minlength="2" maxlength="40" autocomplete="username">
+      <div id="display-name-field" hidden>
+        <label for="display-name" data-i18n="displayName">Display name (optional)</label>
+        <input id="display-name" name="display_name" maxlength="80" autocomplete="nickname" disabled>
+      </div>
+      <label for="password" data-i18n="password">Password</label>
+      <input id="password" name="password" type="password" required maxlength="256"
+        autocomplete="current-password">
+      <p id="auth-message" class="form-message error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="auth-submit" type="submit" class="primary" data-i18n="signIn">Sign In</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <div class="confirm-content">
+      <h2 id="delete-title" data-i18n="confirmDelete">Delete this saved research run?</h2>
+      <p id="delete-topic" class="dialog-help"></p>
+      <form method="dialog" class="dialog-actions">
+        <button class="secondary" value="cancel" autofocus data-i18n="cancel">Cancel</button>
+        <button class="primary" value="delete" data-i18n="delete">Delete</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="mobile-inspector" aria-labelledby="mobile-inspector-title">
+    <div class="drawer-heading">
+      <h2 id="mobile-inspector-title" data-i18n="citationDetail">Citation trace</h2>
+      <button type="button" class="icon-button" data-close data-icon="close" data-label="close"></button>
+    </div>
+  </dialog>
+  <dialog id="expanded-tree" class="expanded-tree" aria-labelledby="expanded-tree-title">
+    <div class="drawer-heading">
+      <h2 id="expanded-tree-title" data-i18n="evidenceTree">Evidence tree</h2>
+    </div>
+  </dialog>
+  <svg id="flyline-layer" aria-hidden="true"></svg>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

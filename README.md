@@ -1,0 +1,204 @@
+# ScholarTree
+
+**Hierarchical Evidence-Tree (HET) Deep-Research Agent with Hybrid RAG, FastMCP, and Qwen3-8B Two-Stage Post-Training (Zero-Truncation SFT + ORPO)**
+
+> **中文简介**：ScholarTree 是一个面向学术深度调研与长篇综述生成的多智能体系统。针对传统线性 ReAct Agent 在长链路检索中的 $O(N^2)$ 上下文膨胀与引用幻觉痛点，本项目基于 **LangGraph + FastMCP** 原生构建了支持**分支上下文隔离、观测用完即焚、后序跨论文表格对齐、四道零幻觉引文校验**的双向层级证据树（HET）引擎，配套 **1,585 篇 QASPER 全文混合检索（BM25 + BGE-M3 + RRF + BGE-Reranker-v2-m3）**、**中英双语实时流式 SVG 工作台**，并完成了单卡 RTX 5090 上的 **Qwen3-8B BF16 LoRA 零截断 SFT + ORPO 两阶段微调**与严格隔离四路消融评测。
+
+---
+
+## Key Highlights
+
+- **Hierarchical Evidence Tree (HET) Context Isolation (`src/scholartree/models/het.py`, `src/scholartree/agent/`)**:
+  - Replaces flat append-only message histories with a dynamic Top-Down concurrent exploration (`Snapshot + Future` race-free tree mutation) and Bottom-Up post-order aggregation LangGraph state machine.
+  - Each branch sees only its isolated 7-field context (`parent_summary` + `prev_sibling_summary` + own observations); raw retrieval payloads are cleared immediately (`local_observations.clear()`) upon node convergence.
+- **4-Layer Deterministic Zero-Hallucination Citation Pipeline**:
+  - Strict Pydantic v2 / JSON Schema validation → verbatim observation grounding (`bind_evidence`) → paper-level citation deduplication registry → post-generation regex verification (`verify_citations`) with deterministic reference list assembly.
+  - Achieves **100.0% Valid Citation Rate** across all 20 unseen EN/ZH evaluation topics (vs. 95.0% for Flat Baseline).
+- **Hybrid Full-Text RAG & Resilient FastMCP Tool Bus (`src/scholartree/rag/`, `src/scholartree/mcp_server/`)**:
+  - Decouples 5 academic tools (`search_arxiv_metadata`, `fetch_arxiv_fulltext`, `hybrid_search_fulltext`, `get_citation_graph`, `reconcile_benchmark_tables`) over FastMCP (`in_process` & `stdio` modes).
+  - Local 1,585-paper QASPER full-text index (57,412 section-aware chunks) combining `BM25Okapi` + `Chroma (BAAI/bge-m3)` + `RRF (k=60)` + `BAAI/bge-reranker-v2-m3`, alongside HTML5 arXiv full-text table extraction, disk caching, and a 6s timeout + 5min circuit breaker with HuggingFace / Semantic Scholar / Europe PMC fallbacks.
+- **Zero-Truncation Qwen3-8B Post-Training (`SFT v2 + ORPO`)**:
+  - Collected 691 real RAG-in-the-loop trajectories across 50 training topics (98.7% valid, balanced `51.3%` local full-text RAG vs. `45.3%` online search) to eliminate train/inference RAG distribution shift.
+  - Diagnosed 100% `ConfirmLeaf` prompt truncation under naive `cutoff_len=4096` (`infer_seqlen(15000, 1671, 4096) = (2425, 1671)`), rebuilt a zero-truncation verbatim SFT dataset (0/188 truncated, 972 examples with 30% `Hermes FC` mix), and aligned with reference-free length-normalized **ORPO** (EMNLP 2024, `cutoff_len=3584`, 208 targeted zero-leakage preference pairs) on a single 32 GB RTX 5090.
+- **Zero-Build Bilingual Streaming Workbench (`src/scholartree/web/`)**:
+  - FastAPI + SSE real-time UI supporting **中文 / EN** switching, live animated SVG evidence tree with Bezier flying-line discovery animations, clickable `[k]` inline citation provenance inspection, cross-paper reconciled benchmark tables, multi-provider API profile management, and SQLite persistence.
+  - Verified by **119 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    UI["Bilingual Streaming Workbench (FastAPI + SSE + SVG Evidence Tree)"]
+    UI -->|POST /api/research & SSE stream| LG
+
+    subgraph LG["LangGraph Bidirectional HET State Machine"]
+        direction TB
+        N1["init_root (N0)"] --> N2["top_down_explore<br/>Snapshot + Future Concurrent Frontier"]
+        N2 --> N3["HETController (DeepSeek API / Local Qwen3-8B LoRA)<br/>SplitSubTopics | ToolCall | ConfirmLeaf | Abort"]
+        N3 -->|"bind_evidence() & local_observations.clear()"| N4{"Active frontier?"}
+        N4 -->|Yes| N2
+        N4 -->|No| N5["bottom_up_aggregate<br/>Post-Order Evidence Merge & Table Reconciliation"]
+        N5 --> N6["traceable_writer<br/>Paper-Level Registry + Streaming + verify_citations()"]
+    end
+
+    subgraph MCP["FastMCP Tool Bus (in_process / stdio)"]
+        T1["search_arxiv_metadata<br/>6s Timeout + 5m Circuit Breaker + HF/S2/PMC"]
+        T2["fetch_arxiv_fulltext<br/>HTML5 Table Parser + pypdf + Disk Cache"]
+        T3["hybrid_search_fulltext<br/>BM25 + BGE-M3 + RRF + BGE-Reranker"]
+        T4["get_citation_graph"]
+        T5["reconcile_benchmark_tables"]
+    end
+
+    N3 <--> MCP
+    N5 --> T5
+    N3 -. "JSONL Trajectories (50 train topics)" .-> FT["Single-GPU RTX 5090 Post-Training<br/>Zero-Truncation LoRA SFT v2 (243 steps) -> ORPO (39 steps)"]
+```
+
+---
+
+## Experimental Results
+
+All evaluations use a strictly isolated 20-topic cross-domain EN/ZH held-out benchmark (`data/eval_topics.json`) with zero overlap with the 50 training topics (`data/train_topics.json`). All local `Qwen3-8B` runs share identical `max_new_tokens=2048` and the exact same downstream Writer model (`DeepSeek`) to isolate controller capability. Untuned `Qwen3-8B-Base` is evaluated fairly using Qwen3's official non-thinking template (`template: qwen3`, `enable_thinking: false`, 100% JSON parse rate).
+
+### 1. Four-Stage Held-Out Decision Ablation (80 Stratified Unseen Steps)
+
+Evaluated with production `validate_action()` + `bind_evidence()` on 80 held-out decision states (`20 SplitSubTopics` + `30 ToolCall` + `30 ConfirmLeaf` with retrieved observations):
+
+| Stage | Strict Valid Rate | JSON Parse Rate | `excessive_tool_calls` | `duplicate_query` | Genuine Grounded `ConfirmLeaf` (30 items) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **1. Qwen3-8B-Base (Fair Non-Thinking)** | 71.25% (57/80) | 100.0% (80/80) | 0 | 5 | 3.3% (1/30) *(43.3% w/ dodge)* |
+| **2. Stage 1 SFT v1 (Raw, 100% truncated)** | 85.00% (68/80) | 96.25% (77/80) | 7 | 2 | 0.0% (0/30) *(60.0% w/ dodge)* |
+| **3. Stage 1 SFT v2 (Zero-Truncation, 0/188)** | **93.75%** (75/80) | 96.25% (77/80) | **0** | **0** | **86.7% (26/30)** |
+| **4. Stage 2 SFT v2 + ORPO (Final)** | **93.75%** (75/80) | **100.0% (80/80)** | **0** | **0** | **86.7% (26/30)** |
+
+### 2. End-to-End 20-Topic Evaluation (`data/eval_topics.json`)
+
+| Metric (20-Topic Mean) | Flat Baseline (`DeepSeek-V3`) | HET-API (`DeepSeek-V3`) | Qwen3-8B-Base (Fair Non-Thinking) | **Qwen3-8B (`SFT v2 + ORPO`)** |
+| :--- | ---: | ---: | ---: | ---: |
+| **Grounded Surveys** | 20 / 20 | **20 / 20** | 19 / 20 | **20 / 20** |
+| **Avg Total Tokens / Topic** | 89,982 | 120,837 | 140,879 | **87,864 (-37.6% vs Base)** |
+| **Tokens / Tool Call** | 16,469.3 | **12,522.7 (-24.0% vs Flat)** | 15,264.8 | **10,892.7 (-33.9% vs Flat)** |
+| **Avg Tool Calls** | 5.35 | **9.30 (+73.8%)** | 9.45 | **8.05 (+50.5%)** |
+| **Avg Unique Papers** | 3.0 | **13.6 (4.5×)** | 12.35 | **5.35 (1.8×, concise-leaf)**\* |
+| **Valid Citation Rate** | 95.0% | **100.0%** | 95.0% | **100.0% (zero hallucination)** |
+| **Live First-Try Valid Rate** | — | — | 56.0% (140/250) | **89.7% (200/223, +33.7 pp)** |
+| **Live Step Valid Rate** | — | — | 50.7% (209/412) | **85.8% (217/253, +35.1 pp)** |
+| **Live `duplicate_query` / `schema` Errors** | — | — | 142 / 61 | **4 (-97.2%) / 19 (-68.9%)** |
+
+> \* The concise-leaf `SFT v2 + ORPO` controller selects ≤2 verbatim core citations per leaf to cut total tokens by 61.8% vs. our earlier high-breadth `SFT v1 + DPO v1` checkpoint (16.4 unique papers, 43.0% citation coverage, 229.9k tokens).
+
+### 3. Double-Blind LLM-as-a-Judge Content Quality Evaluation (`scripts/run_blind_judge.py`)
+
+All 20 topics × 5 systems (100 surveys) scored blindly on a 1–10 academic rubric + 160 position-swapped head-to-head votes (full report: [docs/assets/blind_judge_report.md](docs/assets/blind_judge_report.md)):
+
+| System | Coverage Breadth | Structural Rigor | Comparative Depth | Citation Faithfulness | **Overall (1–10)** |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Flat Baseline (`DeepSeek-V3`) | 3.75 | 6.92 | 5.50 | 6.20 | 5.59 |
+| **HET-API (`DeepSeek-V3`)** | **6.92** | **8.25** | **6.35** | **7.53** | **7.26 (+1.67)** |
+| HET-Qwen3-8B-Base (Fair) | 3.27 | 5.95 | 2.75 | 5.47 | 4.36 |
+| **HET-Qwen3-8B (`SFT v2 + ORPO`)** | **4.42** | **6.85** | **4.35** | 4.78 | **5.10 (+0.74 vs Base)** |
+| HET-Qwen3-8B (High-Breadth DPO v1) | 5.10 | 7.03 | 3.40 | 6.60 | 5.53 (+1.17 vs Base) |
+
+| Position-Swapped Head-to-Head Matchup | Left Wins | Right Wins | Ties / Inconsistent | Position Agreement |
+| :--- | ---: | ---: | ---: | ---: |
+| **HET-API (`DeepSeek`) vs. Flat Baseline (`DeepSeek`)** | **13** | 5 | 2 | **90.0%** |
+| **HET-Qwen3-8B (`SFT v2 + ORPO`) vs. Qwen3-8B-Base (Fair)** | **17** | 1 | 2 | **90.0%** |
+
+### 4. RTX 5090 Training Convergence Curves
+
+| Stage 1: Zero-Truncation LoRA SFT v2 (243 steps) | Stage 2: ORPO Loss (39 steps, `cutoff_len=3584`) | Stage 2: ORPO Reward Accuracy |
+| :---: | :---: | :---: |
+| ![SFT v2 Loss](docs/assets/sft_v2_training_loss.png) | ![ORPO Loss](docs/assets/orpo_training_loss.png) | ![ORPO Reward Acc](docs/assets/orpo_rewards_accuracies.png) |
+
+Reproducible LLaMA-Factory YAML configs: [docs/assets/sft_v2_5090.yaml](docs/assets/sft_v2_5090.yaml) · [docs/assets/orpo_final_5090.yaml](docs/assets/orpo_final_5090.yaml) · [docs/autodl_pipeline.md](docs/autodl_pipeline.md).
+
+---
+
+## Quickstart
+
+Requires **Python 3.11+**.
+
+### 1. Install & Run Offline Unit Tests (119 Tests)
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/pytest -q
+.venv/bin/ruff check src/ tests/ scripts/
+```
+
+### 2. Launch the Bilingual Streaming Web Workbench
+
+```bash
+.venv/bin/python scripts/run_web.py
+```
+
+Open `http://127.0.0.1:8501/`, choose **中文** or **EN**, explore the bundled **Featured Showcases**, or configure any OpenAI-compatible API / local LoRA server in **API Settings** (DeepSeek, Kimi, Qwen, OpenAI, or local `llamafactory-cli api` / `vLLM`).
+
+### 3. Run Research via CLI
+
+**Offline mock mode (zero API key required):**
+
+```bash
+.venv/bin/python scripts/run_research.py \
+  --topic "Compare LLM coding agents on SWE-bench Verified and token cost" \
+  --mode het --mock --record-trajectories --output outputs/het_report.json
+```
+
+**Live mode with DeepSeek / OpenAI / Local Qwen3-8B:**
+
+Copy `.env.example` to `.env` and set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `LLM_MODEL`, then run:
+
+```bash
+.venv/bin/python scripts/run_research.py \
+  --topic "Survey KV-cache compression methods in long-context LLM inference" \
+  --mode het --mcp-mode in_process --output outputs/live_het.json \
+  --checkpoint-db data/checkpoints/scholartree.sqlite --thread-id kv-cache
+```
+
+### 4. Reproducible Evaluation & Post-Training Pipeline
+
+```bash
+# Build local QASPER full-text hybrid RAG index (BM25 + BGE-M3 + BGE-Reranker)
+.venv/bin/python scripts/build_qasper_index.py --index-dir data/index/qasper_bge_m3
+
+# Collect training trajectories with full RAG in the loop
+.venv/bin/python scripts/collect_trajectories.py --topics-file data/train_topics.json
+
+# Export ShareGPT SFT + targeted preference datasets (zero eval leakage)
+.venv/bin/python scripts/prepare_sft_dpo.py --trajectories data/trajectories/het_trajectories.jsonl --output-dir outputs/ft_data
+.venv/bin/python scripts/build_dpo_v2.py --trajectories data/trajectories/het_trajectories.jsonl --output-dir outputs/dpo_v2
+
+# Run Flat vs. HET evaluation & double-blind LLM-as-a-Judge quality benchmark
+.venv/bin/python scripts/run_eval.py --topics-file data/eval_topics.json --output-dir outputs/eval
+.venv/bin/python scripts/run_blind_judge.py --model deepseek-chat --concurrency 8 --resume
+```
+
+---
+
+## Repository Structure
+
+```text
+ScholarTree/
+├── src/scholartree/
+│   ├── models/het.py                 # Strict Pydantic v2 HET tree, isolated context snapshot & observation clearing
+│   ├── agent/
+│   │   ├── het_controller.py         # 4-action schema validation, <think>-safe JSON parser, verbatim bind_evidence()
+│   │   ├── top_down_explorer.py      # Snapshot + Future concurrent frontier expansion
+│   │   ├── bottom_up_aggregator.py   # Non-recursive post-order evidence merge & table reconciliation
+│   │   ├── traceable_writer.py       # Paper-level citation registry, SSE streaming & verify_citations()
+│   │   ├── graph.py                  # LangGraph bidirectional state machine & dual-client routing
+│   │   └── llm_client.py             # Async OpenAI-compatible client with auto parameter fallback & usage accounting
+│   ├── rag/                          # Section-aware chunker & BM25 + BGE-M3 + RRF + BGE-Reranker hybrid retriever
+│   ├── mcp_server/                   # FastMCP server (5 tools), HTML5 arXiv full-text table parser & circuit breaker
+│   ├── baseline/flat_agent.py        # Flat ReAct baseline sharing identical tools & writer for fair ablation
+│   └── web/                          # FastAPI + SSE backend, SQLite store & zero-build bilingual SVG frontend
+├── scripts/                          # CLI entrypoints: run_web, run_research, build_qasper_index, collect_trajectories,
+│                                     # prepare_sft_dpo, build_dpo_v2, run_eval, run_blind_judge
+├── configs/                          # LLaMA-Factory SFT & DPO/ORPO training configs
+├── data/                             # Strictly separated train_topics.json (50) & eval_topics.json (20) + bundled samples
+├── docs/                             # AutoDL pipeline guide & public benchmark assets (curves + blind judge report)
+└── tests/                            # 119 offline deterministic unit tests
+```

@@ -1,0 +1,124 @@
+[
+  {
+    "paper_id": "2405.15793",
+    "title": "SWE-agent：面向自动化软件工程的 Agent-计算机接口",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2405.15793v3",
+    "abstract": "SWE-agent 研究为大语言模型 Agent 专门设计的交互接口如何影响代码仓库级软件修复。面对问题报告，Agent 会搜索代码库、编辑文件并运行测试。",
+    "sections": [
+      {
+        "heading": "Agent 与计算机的交互接口",
+        "text": "接口会限制搜索结果的长度，并在有限的视图中展示源文件，以控制 Agent 浏览代码仓库时的上下文开销。编辑命令会反馈修改后的代码，Agent 根据命令和测试的输出反复调整补丁。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "SWE-agent 软件修复结果（论文表 1 和表 2）",
+        "markdown": "| benchmark | method | 解决率 (%) | Pass@1 (%) |\n| --- | --- | ---: | ---: |\n| SWE-bench | SWE-agent (GPT-4 Turbo) | 12.47 | |\n| SWE-bench Lite | SWE-agent (GPT-4 Turbo) | 18.00 | |\n| HumanEvalFix (Python) | SWE-agent (GPT-4 Turbo) | | 87.7 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2407.01489",
+    "title": "Agentless：揭秘基于大语言模型的软件工程 Agent",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2407.01489v2",
+    "abstract": "Agentless 研究固定流程能否解决代码仓库级缺陷。该流程分为三个阶段：定位问题、提出修复方案、验证候选补丁。",
+    "sections": [
+      {
+        "heading": "缺陷定位、修复与补丁验证",
+        "text": "Agentless 先将搜索范围缩小到候选文件和相关代码位置，再让模型提出修改方案。随后用回归测试和针对具体缺陷的复现测试筛选补丁。论文在 SWE-bench Lite 上报告了解决率、平均 API 成本和平均 Token 用量。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "Agentless 在 SWE-bench Lite 上的解决率、API 成本和 Token 用量（论文表 1）",
+        "markdown": "| benchmark | method | 解决数 | 解决率 (%) | 平均 API 成本 (USD) | 平均 Token 用量 |\n| --- | --- | ---: | ---: | ---: | ---: |\n| SWE-bench Lite | Agentless (GPT-4o) | 96 | 32.00 | 0.70 | 78166 |"
+      },
+      {
+        "caption": "Agentless 与 SWE-agent 在 SWE-bench Verified 上的对比（Agentless 论文表 6）",
+        "markdown": "| benchmark | method | 解决数 | 解决率 (%) |\n| --- | --- | ---: | ---: |\n| SWE-bench Verified | Agentless (GPT-4o) | 194 | 38.80 |\n| SWE-bench Verified | SWE-agent (Claude 3.5 Sonnet) | 168 | 33.60 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2407.16741",
+    "title": "OpenHands：面向通用软件开发 Agent 的开放平台",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2407.16741v3",
+    "abstract": "OpenHands 为执行软件开发和其他计算机任务的大语言模型 Agent 提供运行平台。平台包含沙箱、动作与观察接口，以及统一的评估框架。",
+    "sections": [
+      {
+        "heading": "CodeActAgent 的动作与执行环境",
+        "text": "CodeActAgent 可以通过可执行代码、Shell 命令和浏览器交互完成操作。执行环境将观察结果返回给模型，供下一轮决策使用。论文用不同的底层模型，在软件工程和通用计算机任务上评估平台表现。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "OpenHands 在 SWE-bench Lite 上的软件工程结果（论文表 4）",
+        "markdown": "| benchmark | method | 解决率 (%) | 平均 API 成本 (USD) |\n| --- | --- | ---: | ---: |\n| SWE-bench Lite | CodeActAgent v1.8 (Claude 3.5 Sonnet) | 26.0 | 1.10 |\n| SWE-bench Lite | CodeActAgent v1.8 (GPT-4o) | 22.0 | 1.72 |"
+      },
+      {
+        "caption": "跨基准离线测试示例（合成数据）",
+        "markdown": "| benchmark | method | 指标 | 数值 | 单位 | 数据来源 |\n| --- | --- | --- | ---: | --- | --- |\n| HumanEval | 示例代码模型 | Pass@1 | 75.0 | % | 合成数据 |\n| MMLU | 示例通用模型 | 准确率 | 68.0 | % | 合成数据 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2406.10252",
+    "title": "AutoSurvey：用大语言模型自动撰写文献综述",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2406.10252v2",
+    "abstract": "AutoSurvey 根据检索到的论文撰写文献综述。它先将主题拆成多个小节，再整合各节独立生成的草稿，并评估内容和引用。",
+    "sections": [
+      {
+        "heading": "按提纲检索文献",
+        "text": "初步检索为规划综述提纲提供材料。每一小节再定向检索相关论文，并据此撰写论述。整合阶段检查全文的一致性并删减重复内容。评估关注内容覆盖度，以及引用能否支撑文中的陈述。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "综述引用 F1 与 Token 开销示例（合成数据）",
+        "markdown": "| benchmark | method | 引用 F1 | 输入 Token 数 | 数据来源 |\n| --- | --- | ---: | ---: | --- |\n| 综述问答示例 | 按提纲起草 | 0.63 | 12300 | 合成数据 |\n| 综述问答示例 | 单轮起草 | 0.49 | 18100 | 合成数据 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2401.18059",
+    "title": "RAPTOR：用递归摘要构建树状检索索引",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2401.18059",
+    "abstract": "RAPTOR 将长文档片段分组，并逐层生成范围更广的摘要，构建检索树。回答问题时可以同时检索细节段落和高层摘要。",
+    "sections": [
+      {
+        "heading": "递归聚类与多层摘要检索",
+        "text": "叶节点最初由连续的文本切片组成。索引过程对切片进行向量化和聚类，为各簇生成摘要，再对这些摘要重复上述步骤。检索时可在 Token 预算内选择不同层级的节点，为多步推理问题汇集文档各处的信息。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "RAPTOR 在 QuALITY 上的准确率提升（论文摘要）",
+        "markdown": "| benchmark | method | 指标 | 数值 | 单位 |\n| --- | --- | --- | ---: | --- |\n| QuALITY | RAPTOR (GPT-4) | 准确率较此前最佳结果的绝对提升 | 20 | 百分点 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2310.11511",
+    "title": "Self-RAG：通过自我反思学习检索、生成与评判",
+    "year": 2023,
+    "url": "https://arxiv.org/abs/2310.11511",
+    "abstract": "Self-RAG 训练模型判断何时检索段落，并评判自己生成的内容。反思 Token 用于表达检索决策，也用于评估段落相关性、证据支持程度和回答的实用性。",
+    "sections": [
+      {
+        "heading": "自适应检索与反思 Token",
+        "text": "解码时，模型可以发起检索，根据返回的段落生成候选文本，并判断这些段落是否支持回答。解码策略可以调节引用的准确性与完整性。论文评估了开放域问答、事实核验和带引用的长文本生成。"
+      }
+    ],
+    "tables": [
+      {
+        "caption": "Self-RAG 在 ASQA 上的引用精确率、召回率与推算的引用 F1（基于论文表 2）",
+        "markdown": "| benchmark | method | 引用精确率 (%) | 引用召回率 (%) | 引用 F1 (%，推算) |\n| --- | --- | ---: | ---: | ---: |\n| ASQA | Self-RAG 7B | 66.9 | 67.8 | 67.35 |\n| ASQA | Self-RAG 13B | 70.3 | 71.3 | 70.80 |"
+      }
+    ]
+  }
+]

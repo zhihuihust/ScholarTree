@@ -1,0 +1,124 @@
+[
+  {
+    "paper_id": "2405.15793",
+    "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2405.15793v3",
+    "abstract": "SWE-agent investigates how an interface built for a language-model agent affects repository-level software repair. An agent searches the codebase, edits files, and executes tests while working on a reported issue.",
+    "sections": [
+      {
+        "heading": "Agent-computer interface",
+        "text": "The interface limits the size of search results and presents source files in bounded views so the agent can navigate a repository without consuming its entire context window. Editing commands return feedback on the resulting code. The agent iterates on a patch after seeing command and test output."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "SWE-agent software repair results (paper Tables 1 and 2)",
+        "markdown": "| Benchmark | Method | Metric | Score | Unit |\n| --- | --- | --- | ---: | --- |\n| SWE-bench | SWE-agent (GPT-4 Turbo) | Resolve rate | 12.47 | % |\n| SWE-bench Lite | SWE-agent (GPT-4 Turbo) | Resolve rate | 18.00 | % |\n| HumanEvalFix (Python) | SWE-agent (GPT-4 Turbo) | Pass@1 | 87.7 | % |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2407.01489",
+    "title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2407.01489v2",
+    "abstract": "Agentless studies whether a fixed language-model pipeline can solve repository-level bug reports. Its three stages localize the issue, propose repairs, and validate candidate patches.",
+    "sections": [
+      {
+        "heading": "Localization, repair, and patch validation",
+        "text": "Localization narrows a repository to candidate files and relevant code locations before a model proposes edits. Candidate patches are filtered using regression tests and issue-specific reproduction tests. The paper reports resolve rate alongside mean API cost and average token usage on SWE-bench Lite."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "Agentless SWE-bench Lite resolve rate, API cost, and token usage (paper Table 1)",
+        "markdown": "| Benchmark | Method | Resolved | Resolve rate (%) | Average cost (USD) | Average tokens |\n| --- | --- | ---: | ---: | ---: | ---: |\n| SWE-bench Lite | Agentless (GPT-4o) | 96 | 32.00 | 0.70 | 78166 |"
+      },
+      {
+        "caption": "SWE-bench Verified comparison (Agentless paper Table 6)",
+        "markdown": "| Benchmark | Method | Resolved | Resolve rate (%) |\n| --- | --- | ---: | ---: |\n| SWE-bench Verified | Agentless (GPT-4o) | 194 | 38.80 |\n| SWE-bench Verified | SWE-agent (Claude 3.5 Sonnet) | 168 | 33.60 |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2407.16741",
+    "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2407.16741v3",
+    "abstract": "OpenHands provides an execution platform for language-model agents that perform software development and other computer tasks. It supplies a sandbox, action and observation interfaces, and a common evaluation framework.",
+    "sections": [
+      {
+        "heading": "CodeActAgent",
+        "text": "CodeActAgent takes actions through executable code, shell commands, and browser interactions. The execution environment returns observations for the next model turn. The paper evaluates the platform across software engineering and general computer tasks using multiple model backends."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "OpenHands SWE-bench Lite software engineering results (paper Table 4)",
+        "markdown": "| Benchmark | Method | Model | Resolve rate (%) | Average cost (USD) |\n| --- | --- | --- | ---: | ---: |\n| SWE-bench Lite | CodeActAgent v1.8 | Claude 3.5 Sonnet | 26.0 | 1.10 |\n| SWE-bench Lite | CodeActAgent v1.8 | GPT-4o | 22.0 | 1.72 |"
+      },
+      {
+        "caption": "Illustrative cross-benchmark rows for offline testing (synthetic data)",
+        "markdown": "| Benchmark | Method | Metric | Score | Unit | Provenance |\n| --- | --- | --- | ---: | --- | --- |\n| HumanEval | Example coding model | Pass@1 | 75.0 | % | Synthetic |\n| MMLU | Example general model | Accuracy | 68.0 | % | Synthetic |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2406.10252",
+    "title": "AutoSurvey: Large Language Models Can Automatically Write Surveys",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2406.10252v2",
+    "abstract": "AutoSurvey uses language models to draft literature surveys from retrieved papers. It organizes a topic into subsections and combines independently drafted text into a full survey, then evaluates content and citations.",
+    "sections": [
+      {
+        "heading": "Outline-guided literature retrieval",
+        "text": "Initial retrieval supplies material for planning a survey outline. Each subsection retrieves a targeted set of papers and drafts its own discussion using those sources. An integration stage reviews the assembled draft for consistency and redundant content. Evaluation considers content coverage and whether citations support statements."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "Illustrative survey Citation F1 and token cost (synthetic data)",
+        "markdown": "| Benchmark | Method | Citation F1 | Input tokens | Provenance |\n| --- | --- | ---: | ---: | --- |\n| Example survey QA | Outline-guided draft | 0.63 | 12300 | Synthetic |\n| Example survey QA | Single-pass draft | 0.49 | 18100 | Synthetic |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2401.18059",
+    "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+    "year": 2024,
+    "url": "https://arxiv.org/abs/2401.18059",
+    "abstract": "RAPTOR creates a retrieval tree for long documents by grouping text segments and summarizing their content at progressively broader levels. A question can retrieve both detailed passages and higher-level summaries.",
+    "sections": [
+      {
+        "heading": "Recursive clustering and summary retrieval",
+        "text": "Leaf nodes begin as contiguous text chunks. The indexing procedure embeds and clusters these chunks, summarizes the clusters, and repeats the same steps for the summaries. Retrieval can consider nodes across levels under a token budget, which makes information from multiple parts of a document available for multi-step questions."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "RAPTOR QuALITY accuracy gain reported in the paper abstract",
+        "markdown": "| Benchmark | Method | Metric | Score | Unit |\n| --- | --- | --- | ---: | --- |\n| QuALITY | RAPTOR with GPT-4 | Absolute accuracy gain over prior best | 20 | percentage points |"
+      }
+    ]
+  },
+  {
+    "paper_id": "2310.11511",
+    "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+    "year": 2023,
+    "url": "https://arxiv.org/abs/2310.11511",
+    "abstract": "Self-RAG trains a model to decide when to retrieve passages and to critique its own generation. Its reflection tokens encode decisions about retrieval, passage relevance, evidential support, and response utility.",
+    "sections": [
+      {
+        "heading": "Adaptive retrieval and reflection tokens",
+        "text": "During decoding the model can request retrieval, generate candidate segments conditioned on retrieved passages, and score whether those passages support the response. This permits adjustable decoding preferences for citation precision and completeness. The evaluation includes open-domain question answering, fact verification, and long-form generation with citations."
+      }
+    ],
+    "tables": [
+      {
+        "caption": "Self-RAG ASQA citation precision and recall (paper Table 2) with derived Citation F1",
+        "markdown": "| Benchmark | Method | Citation precision (%) | Citation recall (%) | Citation F1 (%, derived) |\n| --- | --- | ---: | ---: | ---: |\n| ASQA | Self-RAG 7B | 66.9 | 67.8 | 67.35 |\n| ASQA | Self-RAG 13B | 70.3 | 71.3 | 70.80 |"
+      }
+    ]
+  }
+]

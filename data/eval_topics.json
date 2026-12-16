@@ -1,0 +1,122 @@
+[
+  {
+    "id": "eval_001",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey automatic evaluation of machine translation with COMET, BLEURT, and chrF. How do segment-level metrics agree with MQM judgments on WMT error categories?"
+  },
+  {
+    "id": "eval_002",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare paraphrase identification on PAWS and QQP, focusing on word-order sensitivity, adversarial examples, and cross-dataset generalization."
+  },
+  {
+    "id": "eval_003",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review clause-level discourse parsing on the Penn Discourse Treebank and RST Discourse Treebank. Compare annotation frameworks and implicit relation classification."
+  },
+  {
+    "id": "eval_004",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey multilingual word sense disambiguation using WordNet and BabelNet. Compare gloss-based and contextual approaches on the unified English and multilingual evaluation suites."
+  },
+  {
+    "id": "eval_005",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare lexical and contextual approaches to metaphor detection on the VU Amsterdam Metaphor Corpus and MOH-X. Examine cross-genre transfer and token-level metrics."
+  },
+  {
+    "id": "eval_006",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review Slot and Intent discovery for spoken language understanding on ATIS and SNIPS. Compare joint and factorized modeling under few-shot domain adaptation."
+  },
+  {
+    "id": "eval_007",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey event temporal ordering on MATRES and TimeBank-Dense. Compare pairwise classifiers and global temporal constraints, including label and annotation differences."
+  },
+  {
+    "id": "eval_008",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "综述训练数据采样对讽刺检测的影响，比较 SARC 与 SemEval-2018 Irony Detection 中作者上下文和类别分布的作用。"
+  },
+  {
+    "id": "eval_009",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "调研形态屈折生成中的跨语言迁移，比较 SIGMORPHON 共享任务中字符级模型和规则归纳在低资源条件下的表现。"
+  },
+  {
+    "id": "eval_010",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "比较基于字符和子词的汉语分词方法，考察 SIGHAN PKU 和 MSR 语料的分词规范差异及未登录词召回率。"
+  },
+  {
+    "id": "eval_011",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey visual prompt segmentation methods from Segment Anything and SAM 2. Compare point and box prompting, mask quality, and object tracking under occlusion."
+  },
+  {
+    "id": "eval_012",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare parameter-efficient adaptation of sparse mixture-of-experts models. How do router freezing, expert selection, and load balancing affect domain transfer and memory use?"
+  },
+  {
+    "id": "eval_013",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Review KV-cache compression in long-context LLM inference with H2O, StreamingLLM, and SnapKV. Compare retained context, retrieval accuracy, and peak GPU memory."
+  },
+  {
+    "id": "eval_014",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey computer-use agents on OSWorld and AndroidWorld. Compare screenshot and accessibility-tree representations, along with failure modes in platform-specific interaction."
+  },
+  {
+    "id": "eval_015",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare programmatic probing and active testing to measure whether LLM agents can recover from tool API errors. Focus on retry policy, schema drift, and evaluation in BFCL and tau-bench."
+  },
+  {
+    "id": "eval_016",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "调研基于大模型的科学假说生成，比较开放式研究问题中专家盲评、文献新颖性判定和实验验证的设计。"
+  },
+  {
+    "id": "eval_017",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "综述离线强化学习中的保守值估计与行为约束方法，比较 CQL、IQL 和 TD3+BC 在 D4RL 不同数据质量下的表现。"
+  },
+  {
+    "id": "eval_018",
+    "domain": "medical_ai",
+    "language": "en",
+    "topic": "Compare federated and centralized learning for brain tumor segmentation on BraTS. Examine site heterogeneity, external validation, and Dice and Hausdorff reporting."
+  },
+  {
+    "id": "eval_019",
+    "domain": "medical_ai",
+    "language": "en",
+    "topic": "Survey uncertainty estimation in chest X-ray classification on CheXpert and MIMIC-CXR. Compare label ambiguity policies, selective prediction, and external calibration."
+  },
+  {
+    "id": "eval_020",
+    "domain": "medical_ai",
+    "language": "zh",
+    "topic": "综述连续血糖监测的短期葡萄糖预测方法，比较 OhioT1DM 上不同预测时长、缺测处理和 Clarke 误差网格评估。"
+  }
+]

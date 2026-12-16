@@ -1,0 +1,726 @@
+"""Bilingual offline reports and the local web application's public API."""
+
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from scholartree.agent import graph
+from scholartree.agent._mock_zh import ChineseScriptedMockLLMClient
+from scholartree.agent.llm_client import ScriptedMockLLMClient
+from scholartree.agent.traceable_writer import SurveyReport, verify_citations
+from scholartree.models.het import HETTree
+from scholartree.rag.chunker import chunk_paper, load_sample_papers
+from scholartree.web import server
+
+_PASSWORD = "a-local-passphrase"
+_PROVIDER = {
+    "provider": "custom",
+    "base_url": "https://provider.example/v1/",
+    "model": "example-model",
+}
+_KEY = "test-provider-secret-end1"
+
+
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setattr(server, "_DATA", tmp_path / "data")
+    path = tmp_path / "web.sqlite"
+    return server.create_app(path), path
+
+
+def _register(client, username="reader"):
+    return client.post(
+        "/api/auth/register",
+        json={"username": username, "password": _PASSWORD, "display_name": "研究者"},
+    )
+
+
+def test_root_assets_and_bilingual_presets(web):
+    app, _ = web
+    with TestClient(app) as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "research-form" in home.text and "ScholarTree" in home.text
+        assert 'name="max_depth"' in home.text
+        for name in ("favicon.svg", "styles.css", "app.js"):
+            assert f'/static/{name}?v=20261208k"' in home.text
+        topbar = home.text.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
+        assert 'id="mobile-sidebar-toggle"' in topbar
+        sidebar = home.text.split('<aside id="sidebar"', 1)[1].split("</aside>", 1)[0]
+        header = sidebar.split('<div class="sidebar-header">', 1)[1].split("</div>", 1)[0]
+        assert 'id="brand"' in header and 'id="sidebar-toggle"' in header
+        composer = home.text.split('<form id="research-form"', 1)[1].split("</form>", 1)[0]
+        assert "<select" not in composer
+        for picker in ("model", "depth"):
+            assert f'id="{picker}-picker-btn"' in composer
+            assert f'popovertarget="{picker}-picker-menu"' in composer
+            assert f'id="{picker}-picker-menu"' in composer
+        footer = home.text.split('<footer class="sidebar-footer">', 1)[1].split("</footer>", 1)[0]
+        controls = ("language-switch", "rail-language", "open-settings", "sign-in", "account")
+        assert all(f'id="{control}"' in footer for control in controls)
+        assert "data-mode=" not in home.text
+        assert 'name="compare" type="checkbox">' in home.text
+        assert (
+            "script" in home.text
+            and "default-src 'self'" in home.headers["Content-Security-Policy"]
+        )
+        assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
+        for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
+            assert client.get(f"/static/{name}").status_code == 200
+        assert client.get("/static/app.js").text.count("?v=20261208k") == 2
+        presets = client.get("/api/presets").json()
+        assert set(presets) == {"zh", "en"}
+        assert all(len(set(topics)) == 4 for topics in presets.values())
+        assert all(re.search("[\u3400-\u9fff]", topic) for topic in presets["zh"])
+        assert set(client.get("/api/settings/providers").json()) == {
+            "deepseek",
+            "openai",
+            "moonshot",
+            "qwen",
+            "siliconflow",
+            "custom",
+        }
+
+
+def test_gfm_table_dividers_render_clickable_citations(web, tmp_path):
+    jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
+    engine = shutil.which("node") or (jsc if jsc.is_file() else None)
+    if engine is None:
+        pytest.skip("Node.js or JavaScriptCore is needed to run the Markdown renderer.")
+    app, _ = web
+    with TestClient(app) as client:
+        source = client.get("/static/app.js").text
+    start = source.index("function citationButton(")
+    end = source.index("function mappedMetric(")
+    test = tmp_path / "markdown-tables.js"
+    test.write_text(
+        """
+const state = {};
+const label = (key) => key;
+function el(tag, className, textContent) {
+  return {
+    tag, className, textContent, dataset: {}, children: [], attrs: {},
+    append(...children) { this.children.push(...children); },
+    setAttribute(key, value) { this.attrs[key] = value; },
+    add(tag) { const child = el(tag); this.append(child); return child; },
+    createTHead() { return this.add("thead"); },
+    createTBody() { return this.add("tbody"); },
+    insertRow() { return this.add("tr"); },
+    insertCell() { return this.add("td"); },
+  };
+}
+"""
+        + source[start:end]
+        + """
+for (const divider of ["|:--|:--|:--|:--|", "|---|---|", "| :---: | ---: |", "|-|-|"]) {
+  const columns = divider.split("|").length - 2;
+  const header = "|" + Array(columns).fill("Header").join("|") + "|";
+  const row = "|[1][2]|" + " value |".repeat(columns - 1);
+  const output = renderMarkdown([header, divider, row].join("\\n"), {1: {}, 2: {}});
+  const table = output.children[0].children[0];
+  if (table.tag !== "table" || table.children[0].children[0].children.length !== columns) {
+    throw new Error("Incorrect table for " + divider);
+  }
+  const buttons = table.children[1].children[0].children[0].children.filter(
+    (item) => item.tag === "button" && item.className === "citation-pill" && item.type === "button"
+  );
+  if (buttons.map((button) => button.dataset.citation).join() !== "1,2") {
+    throw new Error("Missing citation buttons for " + divider);
+  }
+}
+""",
+        encoding="utf-8",
+    )
+    result = subprocess.run([engine, str(test)], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+def test_account_cookie_scrypt_and_session_revocation(web):
+    app, path = web
+    with TestClient(app) as client:
+        assert client.get("/api/auth/me").json() == {"authenticated": False, "user": None}
+        response = _register(client, " Reader ")
+        assert response.status_code == 201
+        user = response.json()
+        assert user == {"id": 1, "username": "reader", "display_name": "研究者"}
+        cookie = response.headers["Set-Cookie"]
+        assert "HttpOnly" in cookie and "SameSite=lax" in cookie
+        assert client.get("/api/auth/me").json() == {"authenticated": True, "user": user}
+        token = client.cookies["scholartree_session"]
+        assert _register(client, "reader").status_code == 409
+        assert _register(client, "second").status_code == 201
+    with sqlite3.connect(path) as db:
+        hashes = [row[0] for row in db.execute("SELECT password_hash FROM users ORDER BY id")]
+        assert len(set(hashes)) == 2
+        assert all(re.fullmatch(r"[0-9a-f]{32}:[0-9a-f]{64}", hashed) for hashed in hashes)
+        assert all(_PASSWORD not in hashed for hashed in hashes)
+        assert db.execute("SELECT token FROM sessions WHERE token = ?", (token,)).fetchone() is None
+
+    with TestClient(server.create_app(path)) as client:
+        login = "/api/auth/login"
+        assert client.post(login, json={"username": "reader", "password": "bad"}).status_code == 401
+        assert client.post(login, json={"username": "READER", "password": _PASSWORD}).json() == user
+        token = client.cookies["scholartree_session"]
+        assert client.post("/api/auth/logout").json() == {"authenticated": False}
+        assert "scholartree_session" not in client.cookies
+        client.cookies.set("scholartree_session", token)
+        assert not client.get("/api/auth/me").json()["authenticated"]
+
+
+def test_saved_settings_mask_preserve_clear_and_isolate(web, monkeypatch):
+    app, path = web
+    monkeypatch.setenv("OPENAI_API_KEY", "environment-credential")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("LLM_MODEL", "environment-model")
+    with TestClient(app) as guest, TestClient(app) as owner:
+        assert _register(owner).is_success
+        default = owner.get("/api/settings")
+        assert default.json() == {
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "environment-model",
+            "disable_thinking": True,
+            "has_api_key": True,
+            "api_key_masked": "••••tial",
+            "source": "env",
+        }
+        assert "environment-credential" not in default.text
+        config = {**_PROVIDER, "api_key": _KEY}
+        saved = owner.post("/api/settings", json=config)
+        assert saved.is_success
+        assert _KEY not in saved.text
+        assert saved.json()["api_key_masked"] == "••••end1"
+        assert guest.get("/api/settings").json()["source"] == "env"
+        assert guest.post("/api/settings", json={**_PROVIDER, "model": "guest-model"}).is_success
+        updated = owner.post("/api/settings", json={**_PROVIDER, "model": "updated", "api_key": ""})
+        assert updated.json()["has_api_key"]
+        assert updated.json()["base_url"] == _PROVIDER["base_url"].rstrip("/")
+        assert guest.get("/api/settings").json()["model"] == "guest-model"
+        bad = owner.post("/api/settings", json={**config, "base_url": "http://::invalid"})
+        assert bad.status_code == 422 and _KEY not in bad.text
+        blocked = owner.post("/api/settings", json=config, headers={"Origin": "https://other.test"})
+        assert blocked.status_code == 403
+        response = owner.post("/api/settings", json={**_PROVIDER, "clear_api_key": True})
+        assert response.json()["source"] == "saved"
+        assert not response.json()["has_api_key"]
+        owner.post("/api/auth/logout")
+        assert owner.get("/api/settings").json()["model"] == "guest-model"
+    with TestClient(server.create_app(path)) as browser:
+        assert browser.get("/api/settings").json()["model"] == "guest-model"
+
+
+def test_connection_sends_minimal_request_and_handles_provider_errors(web, monkeypatch):
+    app, _ = web
+    calls = []
+    response_status = 200
+    original_client = httpx.AsyncClient
+
+    def upstream(request):
+        calls.append(
+            (str(request.url), request.headers["Authorization"], json.loads(request.content))
+        )
+        if response_status is None:
+            raise httpx.ReadTimeout("timeout", request=request)
+        return httpx.Response(response_status, json={"choices": [{"message": {"content": "OK"}}]})
+
+    def mock_http_client(**kwargs):
+        assert kwargs["timeout"] == 12
+        return original_client(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr(server.httpx, "AsyncClient", mock_http_client)
+    with TestClient(app) as client:
+        test_url = "/api/settings/test"
+        assert client.post(test_url, json=_PROVIDER).json()["error_code"] == "API_KEY_REQUIRED"
+        assert not calls
+        client.post("/api/settings", json={**_PROVIDER, "api_key": _KEY})
+        result = client.post(test_url, json=_PROVIDER)
+        assert result.json()["ok"] is True and result.json()["latency_ms"] >= 0
+        url, authorization, body = calls[-1]
+        assert url == _PROVIDER["base_url"] + "chat/completions"
+        assert authorization == f"Bearer {_KEY}"
+        assert body["max_tokens"] == 5 and body["model"] == _PROVIDER["model"]
+        assert len(body["messages"]) == 1
+        response_status = 401
+        rejected = client.post(test_url, json={**_PROVIDER, "api_key": "supplied"})
+        assert calls[-1][1] == "Bearer supplied"
+        assert rejected.json()["ok"] is False and rejected.json()["provider_status"] == 401
+        assert "supplied" not in rejected.text and _KEY not in result.text
+        response_status = None
+        assert client.post(test_url, json=_PROVIDER).json()["error_code"] == "CONNECTION_TIMEOUT"
+
+
+def test_moonshot_settings_migrate_and_connection_retries_without_thinking(web, monkeypatch):
+    _, path = web
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE api_settings DROP COLUMN disable_thinking")
+        db.execute(
+            "INSERT INTO api_settings VALUES (?, ?, ?, ?, ?, ?)",
+            ("guest", "moonshot", _KEY, "https://api.moonshot.cn/v1", "kimi-k2.6", "legacy"),
+        )
+
+    calls = []
+    original_client = httpx.AsyncClient
+
+    def upstream(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        if "thinking" in body:
+            return httpx.Response(400, json={"error": "unknown parameter: thinking"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    monkeypatch.setattr(
+        server.httpx,
+        "AsyncClient",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(upstream), **kwargs),
+    )
+    with TestClient(server.create_app(path)) as client:
+        presets = client.get("/api/settings/providers").json()
+        assert presets["moonshot"] == {
+            "base_url": "https://api.moonshot.cn/v1",
+            "model": "kimi-k2.5",
+        }
+        settings = client.get("/api/settings").json()
+        assert settings["disable_thinking"] is True and settings["has_api_key"]
+        (profile,) = client.get("/api/settings/profiles").json()
+        assert profile["name"] == profile["model"] == "kimi-k2.6" and profile["is_active"]
+        assert profile["api_key_masked"] == settings["api_key_masked"]
+        target = {"provider": "moonshot", **presets["moonshot"]}
+        assert client.post("/api/settings/test", json=target).json()["ok"] is True
+        assert calls[0]["thinking"] == {"type": "disabled"} and "thinking" not in calls[1]
+        target["disable_thinking"] = False
+        assert client.post("/api/settings", json=target).json()["disable_thinking"] is False
+        assert client.get("/api/settings").json()["disable_thinking"] is False
+        assert client.post("/api/settings/test", json=target).json()["ok"] is True
+        assert len(calls) == 3 and "thinking" not in calls[-1]
+
+
+def test_corpus_reports_indexed_papers_and_chunks_with_online_sources(web):
+    app, _ = web
+    with TestClient(app) as client:
+        empty = client.get("/api/corpus").json()
+        assert empty["local_corpora"] == {
+            "zh": {"papers": 0, "chunks": 0},
+            "en": {"papers": 0, "chunks": 0},
+        }
+        assert empty["online_sources"] == [
+            {"id": "arxiv", "name": "arXiv API", "enabled": True},
+            {"id": "semantic_scholar", "name": "Semantic Scholar Graph API", "enabled": True},
+        ]
+        for language, directory in [("en", "index"), ("zh", "index_zh")]:
+            server._demo_retriever(language, server._DATA / directory)
+        corpus = client.get("/api/corpus").json()["local_corpora"]
+        for language in ("zh", "en"):
+            papers = load_sample_papers(language)
+            assert corpus[language] == {
+                "papers": len(papers),
+                "chunks": sum(len(chunk_paper(paper)) for paper in papers),
+            }
+
+
+@pytest.mark.parametrize(
+    ("language", "summary", "comparison", "references", "punctuation"),
+    [
+        ("en", "Abstract", "3. Experimental Benchmarks and Synthesis", "References", "."),
+        ("zh", "摘要", "3. 实验基准与综合对比", "参考文献", "。"),
+    ],
+)
+def test_bilingual_surveys_use_citable_prose_and_reconcile_benchmarks(
+    web, language, summary, comparison, references, punctuation
+):
+    app, _ = web
+    chunks = {
+        chunk.chunk_id: chunk.content
+        for paper in load_sample_papers(language)
+        for chunk in chunk_paper(paper)
+    }
+    with TestClient(app) as client:
+        for i, topic in enumerate(client.get("/api/presets").json()[language]):
+            result = client.post(
+                "/api/research", json={"topic": topic, "language": language, "mock": True}
+            )
+            assert result.status_code == 200
+            payload = result.json()
+            assert payload["language"] == language and payload["mode"] == "demo"
+            assert payload["token_accounting"] == "mock_character_estimate"
+            assert payload["token_reduction_pct"] > 0
+            het, flat = payload["het"], payload["flat"]
+            assert het["metrics"]["total_tokens"] < flat["metrics"]["total_tokens"]
+            for report in (het, flat):
+                assert report["metrics"]["valid_citation_rate"] == 1.0
+                assert report["metrics"]["citation_coverage"] >= 0.85
+                assert report["metrics"]["total_tool_calls"] == 7
+                body = report["markdown"].split(f"## {references}", 1)[0]
+                assert body != report["markdown"]
+                paragraphs = body.split(f"## {summary}\n\n")[1].split("\n## ", 1)[0].strip()
+                assert len(paragraphs.split("\n\n")) == 1
+                for paragraph in paragraphs.split("\n\n"):
+                    assert paragraph.count(punctuation) >= 2
+                assert not re.search(r"^[-*] ", body, re.M)
+                headings = re.findall(r"^## (.+)$", report["markdown"], re.M)
+                assert headings[0] == summary and headings[-1] == references
+                assert headings[1:5] == (
+                    [
+                        "1. 引言与研究背景",
+                        "2. 核心研究方向与方法剖析",
+                        comparison,
+                        "4. 局限性与未来研究方向",
+                    ]
+                    if language == "zh"
+                    else [
+                        "1. Introduction and Background",
+                        "2. Core Research Directions and Methodologies",
+                        comparison,
+                        "4. Limitations and Future Directions",
+                    ]
+                )
+                assert "| ---" in body
+            tree = het["tree"]["nodes"]
+            assert tree["N0"]["children_ids"] == ["N0.1", "N0.2"]
+            assert tree["N0.2"]["prev_sibling_id"] == "N0.1"
+            assert len(het["citations"]) == len({cite["paper_id"] for cite in het["citations"]})
+            assert any(len(cite["supporting_chunks"]) > 1 for cite in het["citations"])
+            for cite in het["citations"]:
+                assert cite["source_quote"] in chunks[cite["source_chunk_id"]]
+                assert cite["node_path"] == ["N0", cite["node_id"]]
+                assert het["traceability_links"][str(cite["index"])] == cite
+                for support in cite["supporting_chunks"]:
+                    assert support["source_quote"] in chunks[support["source_chunk_id"]]
+            if i == 0:
+                lite = next(
+                    t
+                    for t in het["reconciled_tables"]["tables"]
+                    if t["benchmark"] == "swe-bench lite"
+                )
+                configurations = [row["method"] for row in lite["rows"]]
+                assert any("CodeActAgent v1.8 (GPT-4o)" == name for name in configurations)
+                assert any(
+                    "CodeActAgent v1.8 (Claude 3.5 Sonnet)" == name for name in configurations
+                )
+
+
+def test_history_read_and_delete_require_ownership_and_survive_restart(web):
+    app, path = web
+    with TestClient(app) as first, TestClient(app) as second:
+        assert _register(first).is_success
+        assert _register(second, "another-user").is_success
+        response = first.post(
+            "/api/research", json={"topic": "SWE-bench", "compare": False, "mock": True}
+        )
+        payload = response.json()
+        assert response.status_code == 200
+        assert payload["flat"] is None and payload["token_reduction_pct"] is None
+        route = f"/api/runs/{payload['run_id']}"
+        assert first.get(route).json() == payload
+        assert first.get("/api/runs").json() == [
+            {
+                "run_id": payload["run_id"],
+                "topic": payload["topic"],
+                "language": "en",
+                "mode": "demo",
+                "created_at": payload["created_at"],
+                "het_tokens": payload["het"]["metrics"]["total_tokens"],
+                "flat_tokens": None,
+                "node_count": len(payload["het"]["tree"]["nodes"]),
+                "citation_count": len(payload["het"]["citations"]),
+                "token_reduction_pct": None,
+            }
+        ]
+        assert second.get("/api/runs").json() == []
+        assert second.get(route).status_code == second.delete(route).status_code == 404
+        first.post("/api/auth/logout")
+        assert first.get(route).status_code == 404
+    with TestClient(server.create_app(path)) as first:
+        first.post("/api/auth/login", json={"username": "reader", "password": _PASSWORD})
+        assert first.get(route).json() == payload
+        assert first.delete(route).status_code == 204
+        assert first.get("/api/runs").json() == []
+
+
+def test_research_stream_emits_real_stages_and_persists_result(web):
+    app, _ = web
+    with (
+        TestClient(app) as client,
+        client.stream(
+            "POST",
+            "/api/research",
+            json={"topic": "SWE-bench", "mock": True},
+            headers={"Accept": server._STREAM},
+        ) as response,
+    ):
+        assert response.status_code == 200
+        events = [json.loads(line) for line in response.iter_lines()]
+        assert [entry["stage"] for entry in events if "stage" in entry] == [
+            "root",
+            "retrieve",
+            "reconcile",
+            "write",
+            "compare",
+        ]
+        result = events[-1]["result"]
+        trace = [entry for entry in events if "type" in entry and entry["type"] != "writer_chunk"]
+        types = [entry.get("type") for entry in events]
+        writing = events[types.index("writer_started") + 1 : types.index("writer_finished")]
+        assert len(writing) > 1 and len(writing) == types.count("writer_chunk")
+        assert all(
+            chunk["type"] == "writer_chunk" and chunk["node_id"] == "N0" for chunk in writing
+        )
+        draft = "".join(chunk["delta"] for chunk in writing)
+        assert "## Abstract\n" in draft
+        assert result["het"]["markdown"].startswith(draft.rstrip())
+        assert {entry["type"] for entry in trace} >= {
+            "node_created",
+            "tool_started",
+            "tool_finished",
+            "node_split",
+            "node_confirmed",
+            "aggregate_started",
+            "aggregate_finished",
+            "writer_started",
+            "writer_finished",
+        }
+        assert trace[0]["node_id"] == "N0"
+        assert result["trace_events"] == trace
+        for event in trace:
+            assert {
+                "ts",
+                "step_id",
+                "node_id",
+                "duration_ms",
+                "prompt_tokens",
+                "completion_tokens",
+            } <= event.keys()
+        for start in (event for event in trace if event["type"] == "tool_started"):
+            assert any(
+                finish["step_id"] == start["step_id"] and finish["type"] == "tool_finished"
+                for finish in trace
+            )
+        assert (
+            sum(event["prompt_tokens"] for event in trace)
+            == result["het"]["metrics"]["prompt_tokens"]
+        )
+        assert (
+            sum(event["completion_tokens"] for event in trace)
+            == result["het"]["metrics"]["completion_tokens"]
+        )
+        papers = result["retrieved_papers"]
+        assert papers and len(papers) == len({paper["paper_id"] for paper in papers})
+        assert any(paper["source"] == "local_rag" and paper["node_ids"] for paper in papers)
+        assert next(entry["survey"] for entry in events if "survey" in entry) == result["het"]
+        assert client.get(f"/api/runs/{result['run_id']}").json() == result
+
+
+@pytest.mark.parametrize(
+    ("requested_depth", "max_depth", "max_nodes", "max_steps"),
+    [(None, 2, 12, 12), (3, 3, 20, 16), (4, 4, 30, 22)],
+)
+def test_research_depth_controls_tree_limits(
+    web, monkeypatch, requested_depth, max_depth, max_nodes, max_steps
+):
+    app, _ = web
+    runs, controllers = [], []
+    run_graph = graph.run_scholartree
+    controller = graph.HETController
+
+    async def capture_run(topic, **options):
+        runs.append(tuple(options[name] for name in ("max_depth", "max_nodes", "max_steps")))
+        return await run_graph(topic, **options)
+
+    def capture_controller(*args, **options):
+        instance = controller(*args, **options)
+        controllers.append((instance.max_depth, instance.max_nodes))
+        return instance
+
+    def split_to_limit(messages):
+        instructions = messages[0]["content"]
+        if instructions.startswith("HET controller"):
+            allowed = instructions.split("Allowed now: ", 1)[1].split(".", 1)[0]
+            if "SplitSubTopics" in allowed:
+                return {
+                    "action_type": "SplitSubTopics",
+                    "reasoning": "Explore both subtopics.",
+                    "sub_topics": ["First", "Second"],
+                }
+            return {"action_type": "Abort", "reasoning": "Finish.", "abort_reason": "No evidence."}
+        return "## Abstract\n\nScope of the survey."
+
+    monkeypatch.setattr(server, "run_scholartree", capture_run)
+    monkeypatch.setattr(graph, "HETController", capture_controller)
+    monkeypatch.setattr(
+        server, "ScriptedMockLLMClient", lambda: ScriptedMockLLMClient(split_to_limit)
+    )
+    payload = {"topic": "Depth test", "compare": False, "mock": True}
+    if requested_depth is not None:
+        payload["max_depth"] = requested_depth
+    with TestClient(app) as client:
+        assert client.post("/api/research", json={**payload, "max_depth": 5}).status_code == 422
+        response = client.post("/api/research", json=payload)
+    assert response.status_code == 200
+    nodes = response.json()["het"]["tree"]["nodes"]
+    assert max(node["depth"] for node in nodes.values()) == max_depth
+    assert len(nodes) == min(
+        2 ** (max_depth + 1) - 1, max_nodes - 1 if max_nodes % 2 == 0 else max_nodes
+    )
+    assert runs == [(max_depth, max_nodes, max_steps)]
+    assert controllers and set(controllers) == {(max_depth, max_nodes)}
+
+
+def test_live_missing_key_and_bilingual_writer_dispatch(web, monkeypatch, tmp_path):
+    app, _ = web
+    messages = []
+    options = []
+
+    class ScriptedProvider(ChineseScriptedMockLLMClient):
+        def __init__(self, **kwargs):
+            super().__init__()
+            options.append(kwargs)
+
+        async def acomplete(self, turns, **kwargs):
+            messages.append(turns.copy())
+            return await super().acomplete(turns, **kwargs)
+
+        async def aclose(self):
+            options.append("closed")
+
+    monkeypatch.setattr(server, "OpenAICompatibleClient", ScriptedProvider)
+    index = tmp_path / "live-index"
+    server._demo_retriever("zh", index)
+    monkeypatch.setenv("INDEX_DIR", str(index))
+    monkeypatch.setenv("EMBEDDING_BACKEND", "tfidf")
+    monkeypatch.setenv("RERANKER_BACKEND", "lexical")
+    payload = {"topic": "比较 SWE-bench Lite 上的编程智能体", "language": "zh", "mock": False}
+    with TestClient(app) as client:
+        missing = client.post("/api/research", json=payload, headers={"Accept": server._STREAM})
+        assert missing.status_code == 400 and missing.json()["error_code"] == "API_KEY_REQUIRED"
+        assert client.get("/api/runs").json() == []
+        assert client.post("/api/settings", json={**_PROVIDER, "api_key": _KEY}).status_code == 200
+        response = client.post("/api/research", json=payload)
+        assert response.status_code == 200
+        result = response.json()
+        assert result["mode"] == "api"
+        assert result["token_accounting"] == "provider_usage_with_estimate_if_missing"
+        assert "## 参考文献" in result["het"]["markdown"] and result["flat"]
+        writer = [
+            turn["content"]
+            for request in messages
+            for turn in request
+            if turn["content"].startswith("Traceable survey writer")
+        ]
+        assert len(writer) == 2
+        assert all(
+            "publication-style" in prompt
+            and "## 摘要 | ## 1. 引言与研究背景" in prompt
+            and "answer the question directly" not in prompt
+            for prompt in writer
+        )
+        assert options == [
+            {
+                "api_key": _KEY,
+                "base_url": _PROVIDER["base_url"].rstrip("/"),
+                "model": _PROVIDER["model"],
+                "disable_thinking": True,
+            },
+            "closed",
+        ]
+
+
+def test_profiles_switch_isolate_and_keep_legacy_settings_in_sync(web, monkeypatch):
+    app, path = web
+    used = []
+
+    async def capture(data, config, *_args):
+        used.append(config)
+        return {
+            "run_id": "profile-run",
+            "topic": data.topic,
+            "language": data.language,
+            "mode": "api",
+            "created_at": server.timestamp(),
+            "flat": None,
+        }
+
+    monkeypatch.setattr(server, "_run_research", capture)
+    route = "/api/settings/profiles"
+    with TestClient(app) as client, TestClient(app) as other:
+        assert _register(other).is_success
+        first = client.post(route, json={**_PROVIDER, "name": "First", "api_key": _KEY})
+        second = client.post(
+            route, json={**_PROVIDER, "name": "Second", "model": "other", "api_key": "key2"}
+        )
+        assert _KEY not in first.text and "key2" not in second.text
+        assert first.json()["is_active"] and not second.json()["is_active"]
+        first_id = first.json()["profile_id"]
+        second_id = second.json()["profile_id"]
+        assert client.get("/api/settings").json()["model"] == _PROVIDER["model"]
+        assert other.post(f"{route}/{second_id}/activate").status_code == 404
+        assert other.delete(f"{route}/{second_id}").status_code == 404
+        assert (
+            other.post(
+                route, json={**_PROVIDER, "name": "Forbidden", "profile_id": second_id}
+            ).status_code
+            == 404
+        )
+        payload = {"topic": "Use selected model", "profile_id": second_id}
+        assert other.post("/api/research", json=payload).status_code == 404
+        assert client.post("/api/research", json=payload).json()["mode"] == "api"
+        assert used[0].api_key == "key2" and used[0].model == "other"
+        assert client.get("/api/settings").json()["model"] == _PROVIDER["model"]
+        assert client.post(f"{route}/{second_id}/activate").json()["is_active"]
+        assert client.get("/api/settings").json()["model"] == "other"
+        renamed = client.post(route, json={**_PROVIDER, "name": "Renamed", "profile_id": second_id})
+        assert renamed.json()["name"] == "Renamed" and renamed.json()["has_api_key"]
+        client.post("/api/settings", json={**_PROVIDER, "model": "legacy-update"})
+        assert client.get(route).json()[0]["model"] == "legacy-update"
+        assert client.get(route).json()[0]["name"] == "Renamed"
+        assert client.delete(f"{route}/{second_id}").status_code == 204
+        assert client.get(route).json()[0]["profile_id"] == first_id
+        assert client.get("/api/settings").json()["model"] == _PROVIDER["model"]
+        assert client.delete(f"{route}/{first_id}").status_code == 204
+    with TestClient(server.create_app(path)) as restarted:
+        assert restarted.get(route).json() == []
+        assert restarted.get("/api/settings").json()["source"] == "none"
+
+
+def test_curated_showcases_are_citable_and_independent_of_history(web):
+    app, _ = web
+    with TestClient(app) as client:
+        cards = client.get("/api/showcases").json()
+        assert len(cards) == 3
+        assert {card["language"] for card in cards} == {"zh", "en"}
+        for card in cards:
+            run = client.get(f"/api/showcases/{card['showcase_id']}").json()
+            assert run["mode"] == "showcase"
+            report = SurveyReport.model_validate(run["het"])
+            tree = HETTree.model_validate(report.tree)
+            assert len(tree.nodes) == card["node_count"] >= 4
+            assert len(report.citations) == card["citation_count"] >= 3
+            assert len(run["retrieved_papers"]) == card["paper_count"]
+            tool_calls = sum(event["type"] == "tool_finished" for event in run["trace_events"])
+            assert report.metrics["total_tool_calls"] == tool_calls > 0
+            assert report.reconciled_tables["tables"]
+            assert "| ---" in report.markdown
+            _, metrics = verify_citations(report.markdown, report.citations)
+            assert metrics["valid_citation_rate"] == metrics["citation_coverage"] == 1.0
+            sources = {hit["chunk_id"]: hit["content"] for hit in run["source_chunks"]}
+            assert all(
+                cite.source_quote in sources[cite.source_chunk_id] for cite in report.citations
+            )
+            if card["domain_tag"] == "ecg":
+                assert card["node_count"] == 7
+            if card["has_ablation"]:
+                het_tokens = run["ablation_het_metrics"]["total_tokens"]
+                flat_tokens = run["flat"]["metrics"]["total_tokens"]
+                assert run["token_reduction_pct"] == 100 * (flat_tokens - het_tokens) / flat_tokens
+                assert 35 < run["token_reduction_pct"] < 45
+                assert run["ablation_replay"]["mock"] is True
+        assert client.get("/api/runs").json() == []
+        assert client.get("/api/showcases/unknown").status_code == 404

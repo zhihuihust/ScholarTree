@@ -1,0 +1,2724 @@
+[
+  {
+    "showcase_id": "holter-ecg",
+    "run_id": "showcase-holter-ecg",
+    "mode": "showcase",
+    "created_at": "2026-12-08T09:01:27.956+00:00",
+    "language": "zh",
+    "domain_tag": "ecg",
+    "topic": "动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？",
+    "flat": null,
+    "token_reduction_pct": null,
+    "trace_events": [
+      {
+        "type": "node_created",
+        "node_id": "N0",
+        "step_id": "holter-ecg-0",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "node": {
+          "node_id": "N0",
+          "sub_topic": "动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？",
+          "depth": 0,
+          "parent_id": null,
+          "prev_sibling_id": null,
+          "children_ids": [],
+          "status": "exploring",
+          "tool_calls_count": 0,
+          "token_usage": 0
+        }
+      },
+      {
+        "type": "node_split",
+        "node_id": "N0",
+        "step_id": "holter-ecg-1",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "children": [
+          {
+            "node_id": "N0.1",
+            "sub_topic": "节律表示与学习",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.2",
+            "sub_topic": "跨导联泛化与评估",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          }
+        ]
+      },
+      {
+        "type": "node_split",
+        "node_id": "N0.1",
+        "step_id": "holter-ecg-2",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "children": [
+          {
+            "node_id": "N0.1.1",
+            "sub_topic": "单导联波形与序列标注",
+            "depth": 2,
+            "parent_id": "N0.1",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.1.2",
+            "sub_topic": "搏间期与自监督预训练",
+            "depth": 2,
+            "parent_id": "N0.1",
+            "prev_sibling_id": "N0.1.1",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.1.1",
+        "step_id": "holter-ecg-3",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "1707.01836",
+          "query": "单导联波形与序列标注",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "1707.01836",
+            "title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+            "year": 2017,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/1707.01836",
+            "snippet": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.1.1",
+        "step_id": "holter-ecg-4",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "单导联 CNN 直接对波形进行节律序列标注，序列级与记录级结果应分别解释。",
+        "evidence_count": 2
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.1.2",
+        "step_id": "holter-ecg-5",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2302.07648",
+          "query": "搏间期与自监督预训练",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2302.07648",
+            "title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+            "year": 2023,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2302.07648",
+            "snippet": "based only on RR-Intervals, or the length between heart-beats"
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.1.2",
+        "step_id": "holter-ecg-6",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2103.12676",
+          "query": "搏间期与自监督预训练",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2103.12676",
+            "title": "Self-supervised representation learning from 12-lead ECG data",
+            "year": 2021,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2103.12676",
+            "snippet": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.1.2",
+        "step_id": "holter-ecg-7",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "搏间期适合表示节律不规则性，十二导联预训练提供特征学习证据。",
+        "evidence_count": 2
+      },
+      {
+        "type": "node_split",
+        "node_id": "N0.2",
+        "step_id": "holter-ecg-8",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "children": [
+          {
+            "node_id": "N0.2.1",
+            "sub_topic": "跨导联知识蒸馏",
+            "depth": 2,
+            "parent_id": "N0.2",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.2.2",
+            "sub_topic": "真实可穿戴测试和不确定性",
+            "depth": 2,
+            "parent_id": "N0.2",
+            "prev_sibling_id": "N0.2.1",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.2.1",
+        "step_id": "holter-ecg-9",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2611.18665",
+          "query": "跨导联知识蒸馏",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2611.18665",
+            "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+            "year": 2026,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2611.18665",
+            "snippet": "domain-adversarial training in both teacher and student stages"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.2.1",
+        "step_id": "holter-ecg-10",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "教师和学生均加入域对抗训练。留一数据集的模拟评估单独进行。",
+        "evidence_count": 2
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.2.2",
+        "step_id": "holter-ecg-11",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2611.18665",
+          "query": "真实可穿戴测试和不确定性",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2611.18665",
+            "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+            "year": 2026,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2611.18665",
+            "snippet": "| X-LeadGen | 0.646 (0.635–0.657) | 0.782 (0.764–0.799) | 0.819 (0.795–0.841) | 0.607 (0.595–0.619) | | SJTU-ECGNet[17] | 0.629 (0.617–0.641) | 0.733 (0.711–0.754) | 0.758 (0.733–0.782) | 0.596 (0.584–0.608) | | BMIRC[16] | 0.590 (0.579–0.601) | 0.727 (0.706–0.748) | 0.744 (0.720–0.767) | 0.600 (0.588–0.612) |"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.2.2",
+        "step_id": "holter-ecg-12",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "使用患者重采样的置信区间报告真实单导联结果。",
+        "evidence_count": 3
+      },
+      {
+        "type": "aggregate_finished",
+        "node_id": "N0",
+        "step_id": "holter-ecg-13",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "table_count": 3
+      },
+      {
+        "type": "writer_finished",
+        "node_id": "N0",
+        "step_id": "holter-ecg-14",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "citation_count": 52
+      }
+    ],
+    "retrieved_papers": [
+      {
+        "paper_id": "1707.01836",
+        "title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+        "year": 2017,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/1707.01836",
+        "snippet": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.1.1"
+        ]
+      },
+      {
+        "paper_id": "2302.07648",
+        "title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+        "year": 2023,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2302.07648",
+        "snippet": "based only on RR-Intervals, or the length between heart-beats",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.1.2"
+        ]
+      },
+      {
+        "paper_id": "2103.12676",
+        "title": "Self-supervised representation learning from 12-lead ECG data",
+        "year": 2021,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2103.12676",
+        "snippet": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.1.2"
+        ]
+      },
+      {
+        "paper_id": "2611.18665",
+        "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+        "year": 2026,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2611.18665",
+        "snippet": "domain-adversarial training in both teacher and student stages",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.2.1",
+          "N0.2.2"
+        ]
+      }
+    ],
+    "source_chunks": [
+      {
+        "section": "1 Introduction",
+        "chunk_type": "text",
+        "content": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series",
+        "title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+        "year": 2017,
+        "chunk_id": "1707.01836::fulltext_sec_3",
+        "paper_id": "1707.01836",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/1707.01836"
+      },
+      {
+        "section": "Rhythm Classes",
+        "chunk_type": "table",
+        "content": "| F1 | 0.776 | 0.719 | 0.809 | 0.751 |",
+        "title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+        "year": 2017,
+        "chunk_id": "1707.01836::fulltext_table_2",
+        "paper_id": "1707.01836",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/1707.01836"
+      },
+      {
+        "section": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+        "chunk_type": "text",
+        "content": "based only on RR-Intervals, or the length between heart-beats",
+        "title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+        "year": 2023,
+        "chunk_id": "2302.07648::fulltext_sec_1",
+        "paper_id": "2302.07648",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2302.07648"
+      },
+      {
+        "section": "III-A Self-supervised pretraining learns meaningful representations from ECG data",
+        "chunk_type": "table",
+        "content": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |",
+        "title": "Self-supervised representation learning from 12-lead ECG data",
+        "year": 2021,
+        "chunk_id": "2103.12676::fulltext_table_2",
+        "paper_id": "2103.12676",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2103.12676"
+      },
+      {
+        "section": "1 Introduction",
+        "chunk_type": "text",
+        "content": "domain-adversarial training in both teacher and student stages",
+        "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+        "year": 2026,
+        "chunk_id": "2611.18665::fulltext_sec_4",
+        "paper_id": "2611.18665",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2611.18665"
+      },
+      {
+        "section": "4.2.2 Data Splits and Evaluation Settings",
+        "chunk_type": "text",
+        "content": "Lead I from the held-out sixth dataset is used exclusively for testing",
+        "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+        "year": 2026,
+        "chunk_id": "2611.18665::fulltext_sec_35",
+        "paper_id": "2611.18665",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2611.18665"
+      },
+      {
+        "section": "4.3 Data from Real and Simulation",
+        "chunk_type": "table",
+        "content": "| X-LeadGen | 0.646 (0.635–0.657) | 0.782 (0.764–0.799) | 0.819 (0.795–0.841) | 0.607 (0.595–0.619) |\n| SJTU-ECGNet[17] | 0.629 (0.617–0.641) | 0.733 (0.711–0.754) | 0.758 (0.733–0.782) | 0.596 (0.584–0.608) |\n| BMIRC[16] | 0.590 (0.579–0.601) | 0.727 (0.706–0.748) | 0.744 (0.720–0.767) | 0.600 (0.588–0.612) |",
+        "title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+        "year": 2026,
+        "chunk_id": "2611.18665::fulltext_table_14",
+        "paper_id": "2611.18665",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2611.18665"
+      }
+    ],
+    "het": {
+      "topic": "动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？",
+      "markdown": "# 动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？\n\n## 摘要\n\n动态心电分析需要在长时间波形中识别短暂节律事件，并控制设备、导联和人群变化造成的性能下降 [1][5][6]。本文从波形与搏间期表示、跨导联迁移与外部验证两条路径梳理现有证据 [1][3][5]。单导联波形模型能够标注节律序列，跨导联蒸馏也改善了一个可穿戴测试集的房颤识别结果，但整段 Holter 记录的事件级表现仍需独立验证 [2][6][7][8]。\n\n## 1. 引言与研究范围\n\n这项研究问题有两个层面：模型能否在源数据中识别心律失常，以及换用导联或设备后，这些结果能否复现 [1][5][6]。本文区分连续波形中的节律序列标注、短记录房颤分类，以及固定长度十二导联的多标签分类，并将后两类作为迁移和方法设计证据 [2][4][6]。临床泛化的评估应按受试者或数据域划分，避免同一个人的相关片段在训练集与测试集之间泄漏 [6][7]。\n\n## 2. 核心研究方向与方法剖析\n\n### 2.1 波形、搏间期与预训练\n\n单导联波形 CNN 从原始序列学习节律表征，能保留搏间期之外的形态信息；RR 模型把相邻心搏间距当作主要输入，因而更侧重节律不规则性与可靠搏峰的提取 [1][3]。对于需要区分噪声和多种心律失常的研究，波形序列结果提供了比二元房颤分类更细的误差视角 [2][3]。CPC 的十二导联结果说明自监督学习适合探索标签稀缺问题；将这类表征迁移到少导联长时数据时，仍需分别验证信号形态与节律信息的保留程度 [4][5]。\n\n### 2.2 跨导联迁移与外部验证\n\nX-LeadGen 借助多导联教师向单导联学生传递信息，并在两个阶段加入域对抗训练以降低来源差异 [5]。原论文将真实单导联测试与模拟单导联的留一数据集测试分开，前者反映可穿戴采集条件，后者检验可复用的跨数据集迁移能力 [6]。真实单导联上的受试者重采样保留了同一人的记录相关性，因而置信区间更贴合人群层面的模型比较 [7][8][9]。\n\n## 3. 实验基准与综合对比\n\n在同一真实单导联设置中，X-LeadGen 的房颤 F1 高于两种对照，宏 F1 也高于这两种对照 [7][8][9]。以下各组保留原有分割与统计尺度 [2][4][7]。跨行对照应限于同一评测组，序列级 F1、短记录房颤 F1 与十二导联宏 AUROC 分别回答不同问题 [2][4][7]。\n\n| 评测设置 | 方法 | 指标 | 原论文结果 | 来源 |\n| --- | --- | --- | --- | --- |\n| 单导联可穿戴 ECG，序列标注 | 34 层 CNN / 心脏科医师 | 总体 F1 | 0.776 / 0.719 | [2] |\n| PTB-XL，十二导联微调 | CPC（全部预训练语料） | 宏 AUROC | 0.9418 | [4] |\n| CinC 2017，真实单导联 | X-LeadGen | 房颤 F1（95% CI） | 0.782（0.764–0.799） | [7] |\n| 同上 | SJTU-ECGNet | 房颤 F1（95% CI） | 0.733（0.711–0.754） | [8] |\n| 同上 | BMIRC | 房颤 F1（95% CI） | 0.727（0.706–0.748） | [9] |\n\n## 4. 局限性与未来研究方向\n\n现有证据覆盖了来源不同的采集协议和标签粒度，长期 Holter 记录还需要在跨设备、跨中心的独立患者上复核 [2][4][6]。后续应预先规定事件重叠规则，联合报告事件敏感度、每患者日误报、不可判读时长和患者级置信区间 [2][6][7]。若模型在真实测试与模拟留一测试中的表现分歧，应按导联、噪声与事件时长分层追查，并在外部验证之前锁定决策阈值 [3][6][7]。\n\n## 参考文献\n\n- [1] Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks — 论文 `1707.01836`，切片 `1707.01836::fulltext_sec_3`，节点 `N0.1.1`。\n- [2] Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks — 论文 `1707.01836`，切片 `1707.01836::fulltext_table_2`，节点 `N0.1.1`。\n- [3] Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs — 论文 `2302.07648`，切片 `2302.07648::fulltext_sec_1`，节点 `N0.1.2`。\n- [4] Self-supervised representation learning from 12-lead ECG data — 论文 `2103.12676`，切片 `2103.12676::fulltext_table_2`，节点 `N0.1.2`。\n- [5] From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection — 论文 `2611.18665`，切片 `2611.18665::fulltext_sec_4`，节点 `N0.2.1`。\n- [6] From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection — 论文 `2611.18665`，切片 `2611.18665::fulltext_sec_35`，节点 `N0.2.1`。\n- [7] From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection — 论文 `2611.18665`，切片 `2611.18665::fulltext_table_14`，节点 `N0.2.2`。\n- [8] From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection — 论文 `2611.18665`，切片 `2611.18665::fulltext_table_14`，节点 `N0.2.2`。\n- [9] From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection — 论文 `2611.18665`，切片 `2611.18665::fulltext_table_14`，节点 `N0.2.2`。\n",
+      "citations": [
+        {
+          "index": 1,
+          "evidence_id": "ev_75e943853491c69f",
+          "paper_id": "1707.01836",
+          "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+          "year": 2017,
+          "source_chunk_id": "1707.01836::fulltext_sec_3",
+          "source_quote": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series",
+          "node_id": "N0.1.1",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.1"
+          ]
+        },
+        {
+          "index": 2,
+          "evidence_id": "ev_9928d8d2bedd04a3",
+          "paper_id": "1707.01836",
+          "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+          "year": 2017,
+          "source_chunk_id": "1707.01836::fulltext_table_2",
+          "source_quote": "| F1 | 0.776 | 0.719 | 0.809 | 0.751 |",
+          "node_id": "N0.1.1",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.1"
+          ]
+        },
+        {
+          "index": 3,
+          "evidence_id": "ev_ae77e48953339ff2",
+          "paper_id": "2302.07648",
+          "paper_title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+          "year": 2023,
+          "source_chunk_id": "2302.07648::fulltext_sec_1",
+          "source_quote": "based only on RR-Intervals, or the length between heart-beats",
+          "node_id": "N0.1.2",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.2"
+          ]
+        },
+        {
+          "index": 4,
+          "evidence_id": "ev_2ba4ab46bf31fab9",
+          "paper_id": "2103.12676",
+          "paper_title": "Self-supervised representation learning from 12-lead ECG data",
+          "year": 2021,
+          "source_chunk_id": "2103.12676::fulltext_table_2",
+          "source_quote": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |",
+          "node_id": "N0.1.2",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.2"
+          ]
+        },
+        {
+          "index": 5,
+          "evidence_id": "ev_255fa6be8458adda",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_sec_4",
+          "source_quote": "domain-adversarial training in both teacher and student stages",
+          "node_id": "N0.2.1",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.1"
+          ]
+        },
+        {
+          "index": 6,
+          "evidence_id": "ev_6b825bf02f9799c7",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_sec_35",
+          "source_quote": "Lead I from the held-out sixth dataset is used exclusively for testing",
+          "node_id": "N0.2.1",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.1"
+          ]
+        },
+        {
+          "index": 7,
+          "evidence_id": "ev_5d41be43356ed625",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| X-LeadGen | 0.646 (0.635–0.657) | 0.782 (0.764–0.799) | 0.819 (0.795–0.841) | 0.607 (0.595–0.619) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        },
+        {
+          "index": 8,
+          "evidence_id": "ev_2ff39e279d544b6d",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| SJTU-ECGNet[17] | 0.629 (0.617–0.641) | 0.733 (0.711–0.754) | 0.758 (0.733–0.782) | 0.596 (0.584–0.608) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        },
+        {
+          "index": 9,
+          "evidence_id": "ev_9b887d7c1c6030ec",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| BMIRC[16] | 0.590 (0.579–0.601) | 0.727 (0.706–0.748) | 0.744 (0.720–0.767) | 0.600 (0.588–0.612) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        }
+      ],
+      "reconciled_tables": {
+        "tables": [
+          {
+            "benchmark": "physionet cinc 2017",
+            "rows": [
+              {
+                "benchmark": "physionet cinc 2017",
+                "paper_id": "2611.18665",
+                "method": "BMIRC",
+                "split": "真实单导联，受试者重采样",
+                "macro_f1": "0.590 (0.579–0.601)",
+                "af_f1": "0.727 (0.706–0.748)"
+              },
+              {
+                "benchmark": "physionet cinc 2017",
+                "paper_id": "2611.18665",
+                "method": "SJTU-ECGNet",
+                "split": "真实单导联，受试者重采样",
+                "macro_f1": "0.629 (0.617–0.641)",
+                "af_f1": "0.733 (0.711–0.754)"
+              },
+              {
+                "benchmark": "physionet cinc 2017",
+                "paper_id": "2611.18665",
+                "method": "X-LeadGen",
+                "split": "真实单导联，受试者重采样",
+                "macro_f1": "0.646 (0.635–0.657)",
+                "af_f1": "0.782 (0.764–0.799)"
+              }
+            ],
+            "markdown_table": "| paper_id | method | af_f1 | macro_f1 | split |\n| --- | --- | --- | --- | --- |\n| 2611.18665 | BMIRC | 0.727 (0.706–0.748) | 0.590 (0.579–0.601) | 真实单导联，受试者重采样 |\n| 2611.18665 | SJTU-ECGNet | 0.733 (0.711–0.754) | 0.629 (0.617–0.641) | 真实单导联，受试者重采样 |\n| 2611.18665 | X-LeadGen | 0.782 (0.764–0.799) | 0.646 (0.635–0.657) | 真实单导联，受试者重采样 |",
+            "paper_ids": [
+              "2611.18665"
+            ]
+          },
+          {
+            "benchmark": "ptb-xl",
+            "rows": [
+              {
+                "benchmark": "ptb-xl",
+                "paper_id": "2103.12676",
+                "method": "CPC（全部预训练语料）",
+                "split": "12 导联测试集，微调",
+                "macro_auroc": 0.9418
+              }
+            ],
+            "markdown_table": "| paper_id | method | macro_auroc | split |\n| --- | --- | --- | --- |\n| 2103.12676 | CPC（全部预训练语料） | 0.9418 | 12 导联测试集，微调 |",
+            "paper_ids": [
+              "2103.12676"
+            ]
+          },
+          {
+            "benchmark": "单导联可穿戴 ecg",
+            "rows": [
+              {
+                "benchmark": "单导联可穿戴 ecg",
+                "paper_id": "1707.01836",
+                "method": "34 层 CNN",
+                "split": "原论文测试集，序列级",
+                "F1": 0.776
+              }
+            ],
+            "markdown_table": "| paper_id | method | F1 | split |\n| --- | --- | --- | --- |\n| 1707.01836 | 34 层 CNN | 0.776 | 原论文测试集，序列级 |",
+            "paper_ids": [
+              "1707.01836"
+            ]
+          }
+        ],
+        "conflicts": []
+      },
+      "metrics": {
+        "valid_citation_rate": 1.0,
+        "citation_coverage": 1.0,
+        "citation_count": 52,
+        "invalid_citation_count": 0,
+        "substantive_sentence_count": 18,
+        "total_tool_calls": 5
+      },
+      "tree": {
+        "topic": "动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？",
+        "root_id": "N0",
+        "nodes": {
+          "N0": {
+            "node_id": "N0",
+            "sub_topic": "动态心电图（Holter ECG）的深度学习方法如何实现临床泛化？",
+            "depth": 0,
+            "parent_id": null,
+            "prev_sibling_id": null,
+            "children_ids": [
+              "N0.1",
+              "N0.2"
+            ],
+            "summary_h": "波形、搏间期与预训练表征面向不同的信号与标签。 真实可穿戴单导联与模拟单导联对域变化给出了不同的证据。",
+            "evidence_e": [],
+            "local_observations": [],
+            "status": "split",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          "N0.1": {
+            "node_id": "N0.1",
+            "sub_topic": "节律表示与学习",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [
+              "N0.1.1",
+              "N0.1.2"
+            ],
+            "summary_h": "波形、搏间期与预训练表征面向不同的信号与标签。",
+            "evidence_e": [],
+            "local_observations": [],
+            "status": "split",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          "N0.2": {
+            "node_id": "N0.2",
+            "sub_topic": "跨导联泛化与评估",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [
+              "N0.2.1",
+              "N0.2.2"
+            ],
+            "summary_h": "真实可穿戴单导联与模拟单导联对域变化给出了不同的证据。",
+            "evidence_e": [],
+            "local_observations": [],
+            "status": "split",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          "N0.1.1": {
+            "node_id": "N0.1.1",
+            "sub_topic": "单导联波形与序列标注",
+            "depth": 2,
+            "parent_id": "N0.1",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "summary_h": "单导联 CNN 直接对波形进行节律序列标注，序列级与记录级结果应分别解释。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_75e943853491c69f",
+                "claim": "34 层 CNN 对单导联时序信号标注节律。",
+                "metric_table": {},
+                "paper_id": "1707.01836",
+                "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+                "year": 2017,
+                "source_chunk_id": "1707.01836::fulltext_sec_3",
+                "source_quote": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series"
+              },
+              {
+                "evidence_id": "ev_9928d8d2bedd04a3",
+                "claim": "表 1 的序列级总体 F1 为 0.776，心脏科医师对照为 0.719。",
+                "metric_table": {
+                  "benchmark": "单导联可穿戴 ECG",
+                  "method": "34 层 CNN",
+                  "split": "原论文测试集，序列级",
+                  "F1": 0.776
+                },
+                "paper_id": "1707.01836",
+                "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+                "year": 2017,
+                "source_chunk_id": "1707.01836::fulltext_table_2",
+                "source_quote": "| F1 | 0.776 | 0.719 | 0.809 | 0.751 |"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.1.2": {
+            "node_id": "N0.1.2",
+            "sub_topic": "搏间期与自监督预训练",
+            "depth": 2,
+            "parent_id": "N0.1",
+            "prev_sibling_id": "N0.1.1",
+            "children_ids": [],
+            "summary_h": "搏间期适合表示节律不规则性，十二导联预训练提供特征学习证据。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_ae77e48953339ff2",
+                "claim": "RR 模型以相邻心搏间的时距为主要输入。",
+                "metric_table": {},
+                "paper_id": "2302.07648",
+                "paper_title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+                "year": 2023,
+                "source_chunk_id": "2302.07648::fulltext_sec_1",
+                "source_quote": "based only on RR-Intervals, or the length between heart-beats"
+              },
+              {
+                "evidence_id": "ev_2ba4ab46bf31fab9",
+                "claim": "CPC 在 PTB-XL 微调后的宏 AUROC 为 0.9418。",
+                "metric_table": {
+                  "benchmark": "PTB-XL",
+                  "method": "CPC（全部预训练语料）",
+                  "split": "12 导联测试集，微调",
+                  "macro_auroc": 0.9418
+                },
+                "paper_id": "2103.12676",
+                "paper_title": "Self-supervised representation learning from 12-lead ECG data",
+                "year": 2021,
+                "source_chunk_id": "2103.12676::fulltext_table_2",
+                "source_quote": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 2,
+            "token_usage": 0
+          },
+          "N0.2.1": {
+            "node_id": "N0.2.1",
+            "sub_topic": "跨导联知识蒸馏",
+            "depth": 2,
+            "parent_id": "N0.2",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "summary_h": "教师和学生均加入域对抗训练。留一数据集的模拟评估单独进行。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_255fa6be8458adda",
+                "claim": "X-LeadGen 对教师和学生均采用域对抗训练。",
+                "metric_table": {},
+                "paper_id": "2611.18665",
+                "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+                "year": 2026,
+                "source_chunk_id": "2611.18665::fulltext_sec_4",
+                "source_quote": "domain-adversarial training in both teacher and student stages"
+              },
+              {
+                "evidence_id": "ev_6b825bf02f9799c7",
+                "claim": "模拟单导联采用按数据集留一协议。",
+                "metric_table": {},
+                "paper_id": "2611.18665",
+                "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+                "year": 2026,
+                "source_chunk_id": "2611.18665::fulltext_sec_35",
+                "source_quote": "Lead I from the held-out sixth dataset is used exclusively for testing"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.2.2": {
+            "node_id": "N0.2.2",
+            "sub_topic": "真实可穿戴测试和不确定性",
+            "depth": 2,
+            "parent_id": "N0.2",
+            "prev_sibling_id": "N0.2.1",
+            "children_ids": [],
+            "summary_h": "使用患者重采样的置信区间报告真实单导联结果。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_5d41be43356ed625",
+                "claim": "X-LeadGen 的房颤 F1 为 0.782。",
+                "metric_table": {
+                  "benchmark": "PhysioNet CinC 2017",
+                  "method": "X-LeadGen",
+                  "split": "真实单导联，受试者重采样",
+                  "macro_f1": "0.646 (0.635–0.657)",
+                  "af_f1": "0.782 (0.764–0.799)"
+                },
+                "paper_id": "2611.18665",
+                "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+                "year": 2026,
+                "source_chunk_id": "2611.18665::fulltext_table_14",
+                "source_quote": "| X-LeadGen | 0.646 (0.635–0.657) | 0.782 (0.764–0.799) | 0.819 (0.795–0.841) | 0.607 (0.595–0.619) |"
+              },
+              {
+                "evidence_id": "ev_2ff39e279d544b6d",
+                "claim": "SJTU-ECGNet 的房颤 F1 为 0.733。",
+                "metric_table": {
+                  "benchmark": "PhysioNet CinC 2017",
+                  "method": "SJTU-ECGNet",
+                  "split": "真实单导联，受试者重采样",
+                  "macro_f1": "0.629 (0.617–0.641)",
+                  "af_f1": "0.733 (0.711–0.754)"
+                },
+                "paper_id": "2611.18665",
+                "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+                "year": 2026,
+                "source_chunk_id": "2611.18665::fulltext_table_14",
+                "source_quote": "| SJTU-ECGNet[17] | 0.629 (0.617–0.641) | 0.733 (0.711–0.754) | 0.758 (0.733–0.782) | 0.596 (0.584–0.608) |"
+              },
+              {
+                "evidence_id": "ev_9b887d7c1c6030ec",
+                "claim": "BMIRC 的房颤 F1 为 0.727。",
+                "metric_table": {
+                  "benchmark": "PhysioNet CinC 2017",
+                  "method": "BMIRC",
+                  "split": "真实单导联，受试者重采样",
+                  "macro_f1": "0.590 (0.579–0.601)",
+                  "af_f1": "0.727 (0.706–0.748)"
+                },
+                "paper_id": "2611.18665",
+                "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+                "year": 2026,
+                "source_chunk_id": "2611.18665::fulltext_table_14",
+                "source_quote": "| BMIRC[16] | 0.590 (0.579–0.601) | 0.727 (0.706–0.748) | 0.744 (0.720–0.767) | 0.600 (0.588–0.612) |"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          }
+        }
+      },
+      "traceability_links": {
+        "1": {
+          "index": 1,
+          "evidence_id": "ev_75e943853491c69f",
+          "paper_id": "1707.01836",
+          "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+          "year": 2017,
+          "source_chunk_id": "1707.01836::fulltext_sec_3",
+          "source_quote": "34-layer convolutional neural network (CNN) to detect arrhythmias in arbitrary length ECG time-series",
+          "node_id": "N0.1.1",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.1"
+          ]
+        },
+        "2": {
+          "index": 2,
+          "evidence_id": "ev_9928d8d2bedd04a3",
+          "paper_id": "1707.01836",
+          "paper_title": "Cardiologist-Level Arrhythmia Detection with Convolutional Neural Networks",
+          "year": 2017,
+          "source_chunk_id": "1707.01836::fulltext_table_2",
+          "source_quote": "| F1 | 0.776 | 0.719 | 0.809 | 0.751 |",
+          "node_id": "N0.1.1",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.1"
+          ]
+        },
+        "3": {
+          "index": 3,
+          "evidence_id": "ev_ae77e48953339ff2",
+          "paper_id": "2302.07648",
+          "paper_title": "Atrial Fibrillation Detection Using RR-Intervals for Application in Photoplethysmographs",
+          "year": 2023,
+          "source_chunk_id": "2302.07648::fulltext_sec_1",
+          "source_quote": "based only on RR-Intervals, or the length between heart-beats",
+          "node_id": "N0.1.2",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.2"
+          ]
+        },
+        "4": {
+          "index": 4,
+          "evidence_id": "ev_2ba4ab46bf31fab9",
+          "paper_id": "2103.12676",
+          "paper_title": "Self-supervised representation learning from 12-lead ECG data",
+          "year": 2021,
+          "source_chunk_id": "2103.12676::fulltext_table_2",
+          "source_quote": "| CPC (on All) | 4FC+2LSTM+2FC | 0.9272(08) | 0.9418(14) |",
+          "node_id": "N0.1.2",
+          "node_path": [
+            "N0",
+            "N0.1",
+            "N0.1.2"
+          ]
+        },
+        "5": {
+          "index": 5,
+          "evidence_id": "ev_255fa6be8458adda",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_sec_4",
+          "source_quote": "domain-adversarial training in both teacher and student stages",
+          "node_id": "N0.2.1",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.1"
+          ]
+        },
+        "6": {
+          "index": 6,
+          "evidence_id": "ev_6b825bf02f9799c7",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_sec_35",
+          "source_quote": "Lead I from the held-out sixth dataset is used exclusively for testing",
+          "node_id": "N0.2.1",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.1"
+          ]
+        },
+        "7": {
+          "index": 7,
+          "evidence_id": "ev_5d41be43356ed625",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| X-LeadGen | 0.646 (0.635–0.657) | 0.782 (0.764–0.799) | 0.819 (0.795–0.841) | 0.607 (0.595–0.619) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        },
+        "8": {
+          "index": 8,
+          "evidence_id": "ev_2ff39e279d544b6d",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| SJTU-ECGNet[17] | 0.629 (0.617–0.641) | 0.733 (0.711–0.754) | 0.758 (0.733–0.782) | 0.596 (0.584–0.608) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        },
+        "9": {
+          "index": 9,
+          "evidence_id": "ev_9b887d7c1c6030ec",
+          "paper_id": "2611.18665",
+          "paper_title": "From Twelve Leads to Single: Cross-Lead Knowledge Distillation for Domain-Generalized Atrial Fibrillation Detection",
+          "year": 2026,
+          "source_chunk_id": "2611.18665::fulltext_table_14",
+          "source_quote": "| BMIRC[16] | 0.590 (0.579–0.601) | 0.727 (0.706–0.748) | 0.744 (0.720–0.767) | 0.600 (0.588–0.612) |",
+          "node_id": "N0.2.2",
+          "node_path": [
+            "N0",
+            "N0.2",
+            "N0.2.2"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "showcase_id": "swe-bench-agents",
+    "run_id": "showcase-swe-bench-agents",
+    "mode": "showcase",
+    "created_at": "2026-12-08T09:01:27.956+00:00",
+    "language": "zh",
+    "domain_tag": "coding",
+    "topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本",
+    "flat": {
+      "metrics": {
+        "valid_citation_rate": 1.0,
+        "citation_coverage": 1.0,
+        "citation_count": 42,
+        "invalid_citation_count": 0,
+        "substantive_sentence_count": 18,
+        "total_tokens": 52899,
+        "prompt_tokens": 50439,
+        "completion_tokens": 2460,
+        "total_tool_calls": 7
+      }
+    },
+    "token_reduction_pct": 36.38064991776782,
+    "trace_events": [
+      {
+        "type": "node_created",
+        "node_id": "N0",
+        "step_id": "swe-bench-agents-0",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "node": {
+          "node_id": "N0",
+          "sub_topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本",
+          "depth": 0,
+          "parent_id": null,
+          "prev_sibling_id": null,
+          "children_ids": [],
+          "status": "exploring",
+          "tool_calls_count": 0,
+          "token_usage": 0
+        }
+      },
+      {
+        "type": "node_split",
+        "node_id": "N0",
+        "step_id": "swe-bench-agents-1",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "children": [
+          {
+            "node_id": "N0.1",
+            "sub_topic": "SWE-agent 的交互接口与上下文",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.2",
+            "sub_topic": "Agentless 的分阶段修复",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.3",
+            "sub_topic": "OpenHands 的运行时与基准协议",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.2",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.1",
+        "step_id": "swe-bench-agents-2",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2405.15793",
+          "query": "SWE-agent 的交互接口与上下文",
+          "top_k": 3
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2405.15793",
+            "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+            "year": 2024,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2405.15793",
+            "snippet": "search/navigation, file viewer, file editor, and context management"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.1",
+        "step_id": "swe-bench-agents-3",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "受限搜索、编辑和上下文控制改变交互式修复的表现。",
+        "evidence_count": 4
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.2",
+        "step_id": "swe-bench-agents-4",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2407.01489",
+          "query": "Agentless 的分阶段修复",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2407.01489",
+            "title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+            "year": 2024,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2407.01489",
+            "snippet": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.2",
+        "step_id": "swe-bench-agents-5",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "分阶段流水线把定位、补丁生成和验证拆成可控步骤。",
+        "evidence_count": 2
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.3",
+        "step_id": "swe-bench-agents-6",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2407.16741",
+          "query": "OpenHands 的运行时与基准协议",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2407.16741",
+            "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+            "year": 2024,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2407.16741",
+            "snippet": "securely isolated docker container sandbox"
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.3",
+        "step_id": "swe-bench-agents-7",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2310.06770",
+          "query": "OpenHands 的运行时与基准协议",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2310.06770",
+            "title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+            "year": 2023,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2310.06770",
+            "snippet": "real GitHub issues and corresponding pull requests across 12 popular Python repositories"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.3",
+        "step_id": "swe-bench-agents-8",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "软件工程任务使用可执行补丁验证，运行时和基础模型共同影响最终结果。",
+        "evidence_count": 3
+      },
+      {
+        "type": "aggregate_finished",
+        "node_id": "N0",
+        "step_id": "swe-bench-agents-9",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "table_count": 1
+      },
+      {
+        "type": "writer_finished",
+        "node_id": "N0",
+        "step_id": "swe-bench-agents-10",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "citation_count": 55
+      }
+    ],
+    "retrieved_papers": [
+      {
+        "paper_id": "2405.15793",
+        "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+        "year": 2024,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2405.15793",
+        "snippet": "search/navigation, file viewer, file editor, and context management",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.1"
+        ]
+      },
+      {
+        "paper_id": "2407.01489",
+        "title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+        "year": 2024,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.01489",
+        "snippet": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.2"
+        ]
+      },
+      {
+        "paper_id": "2407.16741",
+        "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+        "year": 2024,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.16741",
+        "snippet": "securely isolated docker container sandbox",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.3"
+        ]
+      },
+      {
+        "paper_id": "2310.06770",
+        "title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+        "year": 2023,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.06770",
+        "snippet": "real GitHub issues and corresponding pull requests across 12 popular Python repositories",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.3"
+        ]
+      }
+    ],
+    "source_chunks": [
+      {
+        "section": "3 SWE-agent: Designing an ACI for Software Engineering",
+        "chunk_type": "text",
+        "content": "search/navigation, file viewer, file editor, and context management",
+        "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+        "year": 2024,
+        "chunk_id": "2405.15793::fulltext_sec_9",
+        "paper_id": "2405.15793",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2405.15793"
+      },
+      {
+        "section": "4 Experimental Setup",
+        "chunk_type": "table",
+        "content": "| w/ GPT-4 Turbo | 12.47 | 1.59 | 18.00 | 1.67 |",
+        "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+        "year": 2024,
+        "chunk_id": "2405.15793::fulltext_table_1",
+        "paper_id": "2405.15793",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2405.15793"
+      },
+      {
+        "section": "4 Experimental Setup",
+        "chunk_type": "table",
+        "content": "| Last 5 Obs. | 18.0 |\n| Full history | 15.0 ↓ 3.0 |",
+        "title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+        "year": 2024,
+        "chunk_id": "2405.15793::fulltext_table_6",
+        "paper_id": "2405.15793",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2405.15793"
+      },
+      {
+        "section": "1 Introduction",
+        "chunk_type": "text",
+        "content": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations",
+        "title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+        "year": 2024,
+        "chunk_id": "2407.01489::fulltext_sec_6",
+        "paper_id": "2407.01489",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.01489"
+      },
+      {
+        "section": "Agentless : Demystifying LLM-based Software Engineering Agents",
+        "chunk_type": "text",
+        "content": "32.00%, 96 correct fixes) and low cost ($0.70)",
+        "title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+        "year": 2024,
+        "chunk_id": "2407.01489::fulltext_sec_1",
+        "paper_id": "2407.01489",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.01489"
+      },
+      {
+        "section": "2.2 Agent Runtime: How Execution of Actions Results in Observations",
+        "chunk_type": "text",
+        "content": "securely isolated docker container sandbox",
+        "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+        "year": 2024,
+        "chunk_id": "2407.16741::fulltext_sec_10",
+        "paper_id": "2407.16741",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.16741"
+      },
+      {
+        "section": "4.2 Software Engineering",
+        "chunk_type": "table",
+        "content": "| OH CodeActAgent v1.8 | claude-3-5-sonnet@20240620 | 26.0 | 1.10 |",
+        "title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+        "year": 2024,
+        "chunk_id": "2407.16741::fulltext_table_6",
+        "paper_id": "2407.16741",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2407.16741"
+      },
+      {
+        "section": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+        "chunk_type": "text",
+        "content": "real GitHub issues and corresponding pull requests across 12 popular Python repositories",
+        "title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+        "year": 2023,
+        "chunk_id": "2310.06770::fulltext_sec_1",
+        "paper_id": "2310.06770",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.06770"
+      }
+    ],
+    "het": {
+      "topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本",
+      "markdown": "# 比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本\n\n## 摘要\n\nSWE-bench Lite 衡量的是在真实代码仓库中解决问题的能力，本文据此比较交互式专用接口、分阶段修复流水线与通用运行时 [1][5][7][9]。三个原论文配置分别报告 18.0%、32.0% 和 26.0% 的解决率，但它们的基础模型和预算并未统一 [2][6][8]。SWE-agent 的同配置上下文消融表明，控制保留的观测范围值得研究；公开结果仍不足以分离模型与框架自身的贡献 [3][4][6][8]。\n\n## 1. 引言与研究范围\n\n本文以 Lite 论文结果回答两个问题：不同系统如何从问题描述找到可运行的补丁，以及各系统在报告的评测配置下取得了什么解决率与成本 [2][6][8][9]。研究按代理接口、可控流水线与通用代理运行时划分，同时保留出处与评测设置，避免把 API 单价和计费差异直接解释成 Token 效率差异 [1][2][5][6][7][8]。\n\n## 2. 核心研究方向与方法剖析\n\n### 2.1 SWE-agent：代理专用接口\n\nSWE-agent 将搜索、浏览和编辑限制在面向模型的接口中，并让代理利用命令反馈决定下一步 [1]。近期观测能保留与当前修复相关的线索；在该论文的比较中，最近五条观测取得 18.0% 的解决率，完整历史为 15.0% [3][4]。这项内部比较为后续研究提供了可以控制的上下文变量 [3][4]。\n\n### 2.2 Agentless：定位、生成与验证\n\nAgentless 把搜索空间由仓库逐级缩小至文件、函数和具体编辑位置，使生成补丁时可集中关注相关代码 [5]。固定阶段有助于复现实验与诊断瓶颈；如果定位遗漏所需位置，后续补丁生成可观察的代码也会受限 [5][6]。\n\n### 2.3 OpenHands：通用运行时\n\nOpenHands 将操作交给容器化运行时，适合同一框架中评估不同基础模型 [7][8]。其 SWE-bench Lite 结果对应指定的 CodeActAgent 版本和 Sonnet 版本，解读时应保留这两个版本信息 [8]。\n\n## 3. 实验基准与综合对比\n\n| 原论文配置 | 解决率 | 每题平均 API 成本 | 来源 |\n| --- | --- | --- | --- |\n| SWE-agent，GPT-4 Turbo | 18.0% | $1.67 | [2] |\n| Agentless，论文 v2 | 32.0% | $0.70 | [6] |\n| OpenHands，CodeActAgent v1.8 + Claude 3.5 Sonnet | 26.0% | $1.10 | [8] |\n\n这些数值用于比较已报告的配置 [2][6][8]。相同的基准名称只对齐了任务集合，统一模型、价格与推理预算仍是判断效率差异的前提 [2][6][8][9]。工作台的消融页提供了同一综述问题的 ScholarTree 离线复跑，用于考察分支隔离对综述输入规模的影响 [3][4]。它以字符估算 Token 用量；表中的解决率与成本始终来自论文 [2][6][8]。\n\n## 4. 局限性与未来研究方向\n\n复评应固定模型快照、仓库镜像和测试套件，并报告每题输入、输出以及重试次数 [2][6][8][9]。匹配采样预算后，可分别改变搜索范围、历史保留与候选补丁数量，并对每个任务执行多次评测，以估计流程差异与随机波动 [3][4][5][6]。\n\n## 参考文献\n\n- [1] SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering — 论文 `2405.15793`，切片 `2405.15793::fulltext_sec_9`，节点 `N0.1`。\n- [2] SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering — 论文 `2405.15793`，切片 `2405.15793::fulltext_table_1`，节点 `N0.1`。\n- [3] SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering — 论文 `2405.15793`，切片 `2405.15793::fulltext_table_6`，节点 `N0.1`。\n- [4] SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering — 论文 `2405.15793`，切片 `2405.15793::fulltext_table_6`，节点 `N0.1`。\n- [5] Agentless: Demystifying LLM-based Software Engineering Agents — 论文 `2407.01489`，切片 `2407.01489::fulltext_sec_6`，节点 `N0.2`。\n- [6] Agentless: Demystifying LLM-based Software Engineering Agents — 论文 `2407.01489`，切片 `2407.01489::fulltext_sec_1`，节点 `N0.2`。\n- [7] OpenHands: An Open Platform for AI Software Developers as Generalist Agents — 论文 `2407.16741`，切片 `2407.16741::fulltext_sec_10`，节点 `N0.3`。\n- [8] OpenHands: An Open Platform for AI Software Developers as Generalist Agents — 论文 `2407.16741`，切片 `2407.16741::fulltext_table_6`，节点 `N0.3`。\n- [9] SWE-bench: Can Language Models Resolve Real-World GitHub Issues? — 论文 `2310.06770`，切片 `2310.06770::fulltext_sec_1`，节点 `N0.3`。\n",
+      "citations": [
+        {
+          "index": 1,
+          "evidence_id": "ev_874b5af25dcdb459",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_sec_9",
+          "source_quote": "search/navigation, file viewer, file editor, and context management",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 2,
+          "evidence_id": "ev_0d828b54e28483de",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_1",
+          "source_quote": "| w/ GPT-4 Turbo | 12.47 | 1.59 | 18.00 | 1.67 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 3,
+          "evidence_id": "ev_1cce109a9982bf9e",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_6",
+          "source_quote": "| Last 5 Obs. | 18.0 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 4,
+          "evidence_id": "ev_6057bc8c6b05a6fc",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_6",
+          "source_quote": "| Full history | 15.0 ↓ 3.0 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 5,
+          "evidence_id": "ev_f48f06235c3c0437",
+          "paper_id": "2407.01489",
+          "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.01489::fulltext_sec_6",
+          "source_quote": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        {
+          "index": 6,
+          "evidence_id": "ev_5a8803caa3c4cd45",
+          "paper_id": "2407.01489",
+          "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.01489::fulltext_sec_1",
+          "source_quote": "32.00%, 96 correct fixes) and low cost ($0.70)",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        {
+          "index": 7,
+          "evidence_id": "ev_b4b63f333285bb02",
+          "paper_id": "2407.16741",
+          "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.16741::fulltext_sec_10",
+          "source_quote": "securely isolated docker container sandbox",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        {
+          "index": 8,
+          "evidence_id": "ev_27477cc003292253",
+          "paper_id": "2407.16741",
+          "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.16741::fulltext_table_6",
+          "source_quote": "| OH CodeActAgent v1.8 | claude-3-5-sonnet@20240620 | 26.0 | 1.10 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        {
+          "index": 9,
+          "evidence_id": "ev_9b28ec8c03e4ecb6",
+          "paper_id": "2310.06770",
+          "paper_title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+          "year": 2023,
+          "source_chunk_id": "2310.06770::fulltext_sec_1",
+          "source_quote": "real GitHub issues and corresponding pull requests across 12 popular Python repositories",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        }
+      ],
+      "reconciled_tables": {
+        "tables": [
+          {
+            "benchmark": "swe-bench lite",
+            "rows": [
+              {
+                "benchmark": "swe-bench lite",
+                "paper_id": "2405.15793",
+                "method": "SWE-agent（GPT-4 Turbo）",
+                "split": "Lite",
+                "resolve rate (%)": 18.0,
+                "average cost (usd)": 1.67
+              },
+              {
+                "benchmark": "swe-bench lite",
+                "paper_id": "2405.15793",
+                "method": "SWE-agent（完整历史）",
+                "split": "Lite 上下文消融",
+                "resolve rate (%)": 15.0
+              },
+              {
+                "benchmark": "swe-bench lite",
+                "paper_id": "2405.15793",
+                "method": "SWE-agent（最近 5 次观测）",
+                "split": "Lite 上下文消融",
+                "resolve rate (%)": 18.0
+              },
+              {
+                "benchmark": "swe-bench lite",
+                "paper_id": "2407.01489",
+                "method": "Agentless（论文 v2）",
+                "split": "Lite",
+                "resolve rate (%)": 32.0,
+                "average cost (usd)": 0.7
+              },
+              {
+                "benchmark": "swe-bench lite",
+                "paper_id": "2407.16741",
+                "method": "OpenHands v1.8（Claude 3.5 Sonnet）",
+                "split": "Lite",
+                "resolve rate (%)": 26.0,
+                "average cost (usd)": 1.1
+              }
+            ],
+            "markdown_table": "| paper_id | method | average cost (usd) | resolve rate (%) | split |\n| --- | --- | --- | --- | --- |\n| 2405.15793 | SWE-agent（GPT-4 Turbo） | 1.67 | 18.0 | Lite |\n| 2405.15793 | SWE-agent（完整历史） |  | 15.0 | Lite 上下文消融 |\n| 2405.15793 | SWE-agent（最近 5 次观测） |  | 18.0 | Lite 上下文消融 |\n| 2407.01489 | Agentless（论文 v2） | 0.7 | 32.0 | Lite |\n| 2407.16741 | OpenHands v1.8（Claude 3.5 Sonnet） | 1.1 | 26.0 | Lite |",
+            "paper_ids": [
+              "2405.15793",
+              "2407.01489",
+              "2407.16741"
+            ]
+          }
+        ],
+        "conflicts": []
+      },
+      "metrics": {
+        "valid_citation_rate": 1.0,
+        "citation_coverage": 1.0,
+        "citation_count": 55,
+        "invalid_citation_count": 0,
+        "substantive_sentence_count": 18,
+        "total_tool_calls": 4
+      },
+      "tree": {
+        "topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本",
+        "root_id": "N0",
+        "nodes": {
+          "N0": {
+            "node_id": "N0",
+            "sub_topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本",
+            "depth": 0,
+            "parent_id": null,
+            "prev_sibling_id": null,
+            "children_ids": [
+              "N0.1",
+              "N0.2",
+              "N0.3"
+            ],
+            "summary_h": "受限搜索、编辑和上下文控制改变交互式修复的表现。 分阶段流水线把定位、补丁生成和验证拆成可控步骤。 软件工程任务使用可执行补丁验证，运行时和基础模型共同影响最终结果。",
+            "evidence_e": [],
+            "local_observations": [],
+            "status": "split",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          "N0.1": {
+            "node_id": "N0.1",
+            "sub_topic": "SWE-agent 的交互接口与上下文",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "summary_h": "受限搜索、编辑和上下文控制改变交互式修复的表现。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_874b5af25dcdb459",
+                "claim": "SWE-agent 将搜索、查看、编辑和上下文管理封装成专用接口。",
+                "metric_table": {},
+                "paper_id": "2405.15793",
+                "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+                "year": 2024,
+                "source_chunk_id": "2405.15793::fulltext_sec_9",
+                "source_quote": "search/navigation, file viewer, file editor, and context management"
+              },
+              {
+                "evidence_id": "ev_0d828b54e28483de",
+                "claim": "GPT-4 Turbo 配置在 Lite 上解决 18.00%，平均 1.67 美元。",
+                "metric_table": {
+                  "benchmark": "SWE-bench Lite",
+                  "method": "SWE-agent（GPT-4 Turbo）",
+                  "split": "Lite",
+                  "resolve rate (%)": 18.0,
+                  "average cost (usd)": 1.67
+                },
+                "paper_id": "2405.15793",
+                "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+                "year": 2024,
+                "source_chunk_id": "2405.15793::fulltext_table_1",
+                "source_quote": "| w/ GPT-4 Turbo | 12.47 | 1.59 | 18.00 | 1.67 |"
+              },
+              {
+                "evidence_id": "ev_1cce109a9982bf9e",
+                "claim": "保留最近五条观测的解决率为 18.0%。",
+                "metric_table": {
+                  "benchmark": "SWE-bench Lite",
+                  "method": "SWE-agent（最近 5 次观测）",
+                  "split": "Lite 上下文消融",
+                  "resolve rate (%)": 18.0
+                },
+                "paper_id": "2405.15793",
+                "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+                "year": 2024,
+                "source_chunk_id": "2405.15793::fulltext_table_6",
+                "source_quote": "| Last 5 Obs. | 18.0 |"
+              },
+              {
+                "evidence_id": "ev_6057bc8c6b05a6fc",
+                "claim": "同篇论文中保留完整历史的解决率为 15.0%。",
+                "metric_table": {
+                  "benchmark": "SWE-bench Lite",
+                  "method": "SWE-agent（完整历史）",
+                  "split": "Lite 上下文消融",
+                  "resolve rate (%)": 15.0
+                },
+                "paper_id": "2405.15793",
+                "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+                "year": 2024,
+                "source_chunk_id": "2405.15793::fulltext_table_6",
+                "source_quote": "| Full history | 15.0 ↓ 3.0 |"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.2": {
+            "node_id": "N0.2",
+            "sub_topic": "Agentless 的分阶段修复",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [],
+            "summary_h": "分阶段流水线把定位、补丁生成和验证拆成可控步骤。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_f48f06235c3c0437",
+                "claim": "Agentless 依次定位文件、函数或类，以及具体编辑位置。",
+                "metric_table": {},
+                "paper_id": "2407.01489",
+                "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+                "year": 2024,
+                "source_chunk_id": "2407.01489::fulltext_sec_6",
+                "source_quote": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations"
+              },
+              {
+                "evidence_id": "ev_5a8803caa3c4cd45",
+                "claim": "Agentless 报告 Lite 解决率 32.0% 和平均 0.70 美元成本。",
+                "metric_table": {
+                  "benchmark": "SWE-bench Lite",
+                  "method": "Agentless（论文 v2）",
+                  "split": "Lite",
+                  "resolve rate (%)": 32.0,
+                  "average cost (usd)": 0.7
+                },
+                "paper_id": "2407.01489",
+                "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+                "year": 2024,
+                "source_chunk_id": "2407.01489::fulltext_sec_1",
+                "source_quote": "32.00%, 96 correct fixes) and low cost ($0.70)"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.3": {
+            "node_id": "N0.3",
+            "sub_topic": "OpenHands 的运行时与基准协议",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.2",
+            "children_ids": [],
+            "summary_h": "软件工程任务使用可执行补丁验证，运行时和基础模型共同影响最终结果。",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_b4b63f333285bb02",
+                "claim": "OpenHands 在容器中运行交互式代码操作。",
+                "metric_table": {},
+                "paper_id": "2407.16741",
+                "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+                "year": 2024,
+                "source_chunk_id": "2407.16741::fulltext_sec_10",
+                "source_quote": "securely isolated docker container sandbox"
+              },
+              {
+                "evidence_id": "ev_27477cc003292253",
+                "claim": "OpenHands 的指定 Sonnet 配置解决 26.0%，平均 1.10 美元。",
+                "metric_table": {
+                  "benchmark": "SWE-bench Lite",
+                  "method": "OpenHands v1.8（Claude 3.5 Sonnet）",
+                  "split": "Lite",
+                  "resolve rate (%)": 26.0,
+                  "average cost (usd)": 1.1
+                },
+                "paper_id": "2407.16741",
+                "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+                "year": 2024,
+                "source_chunk_id": "2407.16741::fulltext_table_6",
+                "source_quote": "| OH CodeActAgent v1.8 | claude-3-5-sonnet@20240620 | 26.0 | 1.10 |"
+              },
+              {
+                "evidence_id": "ev_9b28ec8c03e4ecb6",
+                "claim": "SWE-bench 使用真实仓库问题及其修复记录。",
+                "metric_table": {},
+                "paper_id": "2310.06770",
+                "paper_title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+                "year": 2023,
+                "source_chunk_id": "2310.06770::fulltext_sec_1",
+                "source_quote": "real GitHub issues and corresponding pull requests across 12 popular Python repositories"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 2,
+            "token_usage": 0
+          }
+        }
+      },
+      "traceability_links": {
+        "1": {
+          "index": 1,
+          "evidence_id": "ev_874b5af25dcdb459",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_sec_9",
+          "source_quote": "search/navigation, file viewer, file editor, and context management",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "2": {
+          "index": 2,
+          "evidence_id": "ev_0d828b54e28483de",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_1",
+          "source_quote": "| w/ GPT-4 Turbo | 12.47 | 1.59 | 18.00 | 1.67 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "3": {
+          "index": 3,
+          "evidence_id": "ev_1cce109a9982bf9e",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_6",
+          "source_quote": "| Last 5 Obs. | 18.0 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "4": {
+          "index": 4,
+          "evidence_id": "ev_6057bc8c6b05a6fc",
+          "paper_id": "2405.15793",
+          "paper_title": "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering",
+          "year": 2024,
+          "source_chunk_id": "2405.15793::fulltext_table_6",
+          "source_quote": "| Full history | 15.0 ↓ 3.0 |",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "5": {
+          "index": 5,
+          "evidence_id": "ev_f48f06235c3c0437",
+          "paper_id": "2407.01489",
+          "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.01489::fulltext_sec_6",
+          "source_quote": "specific files, then to relevant classes or functions, and finally to fine-grained edit locations",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        "6": {
+          "index": 6,
+          "evidence_id": "ev_5a8803caa3c4cd45",
+          "paper_id": "2407.01489",
+          "paper_title": "Agentless: Demystifying LLM-based Software Engineering Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.01489::fulltext_sec_1",
+          "source_quote": "32.00%, 96 correct fixes) and low cost ($0.70)",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        "7": {
+          "index": 7,
+          "evidence_id": "ev_b4b63f333285bb02",
+          "paper_id": "2407.16741",
+          "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.16741::fulltext_sec_10",
+          "source_quote": "securely isolated docker container sandbox",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        "8": {
+          "index": 8,
+          "evidence_id": "ev_27477cc003292253",
+          "paper_id": "2407.16741",
+          "paper_title": "OpenHands: An Open Platform for AI Software Developers as Generalist Agents",
+          "year": 2024,
+          "source_chunk_id": "2407.16741::fulltext_table_6",
+          "source_quote": "| OH CodeActAgent v1.8 | claude-3-5-sonnet@20240620 | 26.0 | 1.10 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        "9": {
+          "index": 9,
+          "evidence_id": "ev_9b28ec8c03e4ecb6",
+          "paper_id": "2310.06770",
+          "paper_title": "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?",
+          "year": 2023,
+          "source_chunk_id": "2310.06770::fulltext_sec_1",
+          "source_quote": "real GitHub issues and corresponding pull requests across 12 popular Python repositories",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        }
+      }
+    },
+    "ablation_het_metrics": {
+      "valid_citation_rate": 1.0,
+      "citation_coverage": 1.0,
+      "citation_count": 50,
+      "invalid_citation_count": 0,
+      "substantive_sentence_count": 23,
+      "total_tokens": 33654,
+      "prompt_tokens": 30957,
+      "completion_tokens": 2697,
+      "total_tool_calls": 7
+    },
+    "token_accounting": "showcase_replay_character_estimate",
+    "ablation_replay": {
+      "mock": true,
+      "compare": true,
+      "max_depth": 2,
+      "corpus": "sample_papers_zh.json",
+      "language": "zh",
+      "topic": "比较 SWE-agent、Agentless 与 OpenHands 在 SWE-bench Lite 上的解决率与 Token 成本"
+    }
+  },
+  {
+    "showcase_id": "raptor-self-rag",
+    "run_id": "showcase-raptor-self-rag",
+    "mode": "showcase",
+    "created_at": "2026-12-08T09:01:27.956+00:00",
+    "language": "en",
+    "domain_tag": "rag",
+    "topic": "How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?",
+    "flat": null,
+    "token_reduction_pct": null,
+    "trace_events": [
+      {
+        "type": "node_created",
+        "node_id": "N0",
+        "step_id": "raptor-self-rag-0",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "node": {
+          "node_id": "N0",
+          "sub_topic": "How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?",
+          "depth": 0,
+          "parent_id": null,
+          "prev_sibling_id": null,
+          "children_ids": [],
+          "status": "exploring",
+          "tool_calls_count": 0,
+          "token_usage": 0
+        }
+      },
+      {
+        "type": "node_split",
+        "node_id": "N0",
+        "step_id": "raptor-self-rag-1",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "children": [
+          {
+            "node_id": "N0.1",
+            "sub_topic": "Corpus indexing and retrieval granularity",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.2",
+            "sub_topic": "Adaptive retrieval and critique",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          {
+            "node_id": "N0.3",
+            "sub_topic": "Long-document accuracy and citation quality",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.2",
+            "children_ids": [],
+            "status": "exploring",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.1",
+        "step_id": "raptor-self-rag-2",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2401.18059",
+          "query": "Corpus indexing and retrieval granularity",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2401.18059",
+            "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+            "year": 2024,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2401.18059",
+            "snippet": "recursively embedding, clustering, and summarizing chunks of text"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.1",
+        "step_id": "raptor-self-rag-3",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "RAPTOR indexes both direct passages and recursively generated summaries.",
+        "evidence_count": 2
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.2",
+        "step_id": "raptor-self-rag-4",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2310.11511",
+          "query": "Adaptive retrieval and critique",
+          "top_k": 2
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2310.11511",
+            "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+            "year": 2023,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2310.11511",
+            "snippet": "categorized into retrieval and critique tokens"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.2",
+        "step_id": "raptor-self-rag-5",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "Self-RAG uses learned retrieval and critique decisions at generation time.",
+        "evidence_count": 2
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.3",
+        "step_id": "raptor-self-rag-6",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2401.18059",
+          "query": "Long-document accuracy and citation quality",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2401.18059",
+            "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+            "year": 2024,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2401.18059",
+            "snippet": "| RAPTOR + GPT-4 | 82.6 | 76.2 |"
+          }
+        ]
+      },
+      {
+        "type": "tool_finished",
+        "node_id": "N0.3",
+        "step_id": "raptor-self-rag-7",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "tool_name": "fetch_arxiv_fulltext",
+        "tool_args": {
+          "paper_id": "2310.11511",
+          "query": "Long-document accuracy and citation quality",
+          "top_k": 1
+        },
+        "hits_count": 1,
+        "papers": [
+          {
+            "paper_id": "2310.11511",
+            "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+            "year": 2023,
+            "source": "arxiv_fulltext",
+            "url": "https://arxiv.org/abs/2310.11511",
+            "snippet": "| Our Self-Rag 13b | 55.8 | 69.3 | 74.5 | 73.1 | 80.2 | 31.7 | 37.0 | 71.6 | 70.3 | 71.3 | | Our Self-Rag 7b | 54.9 | 66.4 | 72.4 | 67.3 | 81.2 | 30.0 | 35.7 | 74.3 | 66.9 | 67.8 |"
+          }
+        ]
+      },
+      {
+        "type": "node_confirmed",
+        "node_id": "N0.3",
+        "step_id": "raptor-self-rag-8",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "summary_h": "QuALITY accuracy and ASQA citation precision and recall measure different outcomes.",
+        "evidence_count": 3
+      },
+      {
+        "type": "aggregate_finished",
+        "node_id": "N0",
+        "step_id": "raptor-self-rag-9",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "table_count": 2
+      },
+      {
+        "type": "writer_finished",
+        "node_id": "N0",
+        "step_id": "raptor-self-rag-10",
+        "ts": null,
+        "duration_ms": null,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "citation_count": 45
+      }
+    ],
+    "retrieved_papers": [
+      {
+        "paper_id": "2401.18059",
+        "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+        "year": 2024,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2401.18059",
+        "snippet": "recursively embedding, clustering, and summarizing chunks of text",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.1",
+          "N0.3"
+        ]
+      },
+      {
+        "paper_id": "2310.11511",
+        "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+        "year": 2023,
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.11511",
+        "snippet": "categorized into retrieval and critique tokens",
+        "sources": [
+          "arxiv_fulltext"
+        ],
+        "node_ids": [
+          "N0.2",
+          "N0.3"
+        ]
+      }
+    ],
+    "source_chunks": [
+      {
+        "section": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+        "chunk_type": "text",
+        "content": "recursively embedding, clustering, and summarizing chunks of text",
+        "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+        "year": 2024,
+        "chunk_id": "2401.18059::fulltext_sec_1",
+        "paper_id": "2401.18059",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2401.18059"
+      },
+      {
+        "section": "Querying",
+        "chunk_type": "text",
+        "content": "considering all nodes in the tree simultaneously",
+        "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+        "year": 2024,
+        "chunk_id": "2401.18059::fulltext_sec_16",
+        "paper_id": "2401.18059",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2401.18059"
+      },
+      {
+        "section": "1 Introduction",
+        "chunk_type": "text",
+        "content": "categorized into retrieval and critique tokens",
+        "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+        "year": 2023,
+        "chunk_id": "2310.11511::fulltext_sec_2",
+        "paper_id": "2310.11511",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.11511"
+      },
+      {
+        "section": "1 Introduction",
+        "chunk_type": "text",
+        "content": "flexibly adjust retrieval frequency for different downstream applications",
+        "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+        "year": 2023,
+        "chunk_id": "2310.11511::fulltext_sec_4",
+        "paper_id": "2310.11511",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.11511"
+      },
+      {
+        "section": "Comparison to State-of-the-art Systems",
+        "chunk_type": "table",
+        "content": "| RAPTOR + GPT-4 | 82.6 | 76.2 |",
+        "title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+        "year": 2024,
+        "chunk_id": "2401.18059::fulltext_table_8",
+        "paper_id": "2401.18059",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2401.18059"
+      },
+      {
+        "section": "5 Results and Analysis",
+        "chunk_type": "table",
+        "content": "| Our Self-Rag 13b | 55.8 | 69.3 | 74.5 | 73.1 | 80.2 | 31.7 | 37.0 | 71.6 | 70.3 | 71.3 |\n| Our Self-Rag 7b | 54.9 | 66.4 | 72.4 | 67.3 | 81.2 | 30.0 | 35.7 | 74.3 | 66.9 | 67.8 |",
+        "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+        "year": 2023,
+        "chunk_id": "2310.11511::fulltext_table_7",
+        "paper_id": "2310.11511",
+        "source": "arxiv_fulltext",
+        "url": "https://arxiv.org/abs/2310.11511"
+      }
+    ],
+    "het": {
+      "topic": "How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?",
+      "markdown": "# How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?\n\n## Abstract\n\nRAPTOR and Self-RAG address successive decisions in retrieval-augmented generation: which levels of a source document to index and when a model should retrieve or critique evidence [1][2][3][4]. RAPTOR supports queries whose evidence is dispersed across a long document, while Self-RAG lets retrieval and evidence appraisal vary as the model writes [1][3][4]. Published results support their respective evaluations, and a shared test of answer correctness, evidence recall, and citation support remains open [5][6][7].\n\n## 1. Introduction and Scope\n\nRAPTOR changes what the retrieval corpus exposes to a model, and Self-RAG changes how the generator decides to use available evidence [1][2][3]. This review covers corpus organization, retrieval policy, and the evaluation of downstream answers and citations [2][4][5][6]. It treats these as complementary components that could be evaluated jointly [1][3].\n\n## 2. Core Research Directions and Methodologies\n\n### 2.1 RAPTOR and multilevel retrieval\n\nRAPTOR clusters and summarizes passages recursively so the index contains both fine-grained passages and higher-level summaries [1]. A collapsed search scores levels together, allowing a specific leaf and a thematic summary to compete for the same input budget [2]. This helps match different question scopes, while concrete facts still need support in the source passages when a summary has lost detail [1][2].\n\n### 2.2 Self-RAG and retrieval during generation\n\nSelf-RAG trains the model to emit separate signals for retrieval and critique [3]. Retrieval can vary by task and point in the response, allowing additional passages to be sought when the next claim depends on outside evidence [3][4]. The reliability of this policy depends on whether the learned signals detect when support is missing, which makes citation recall an important companion to precision [3][6][7].\n\n## 3. Experimental Benchmarks and Synthesis\n\n| Benchmark | Reported configuration | Outcome | Result | Source |\n| --- | --- | --- | --- | --- |\n| QuALITY, test and hard subsets | RAPTOR + GPT-4 | Answer accuracy | 82.6% and 76.2% | [5] |\n| ASQA | Self-RAG 7B | Citation precision and recall | 66.9 and 67.8 | [7] |\n| ASQA | Self-RAG 13B | Citation precision and recall | 70.3 and 71.3 | [6] |\n\nWithin the ASQA comparison, the larger Self-RAG model raises both citation scores in the reported setting [6][7]. QuALITY instead scores correct long-document answers, so its accuracy is evidence about that reader and retriever combination and cannot establish comparative citation quality [5][6].\n\n## 4. Limitations and Future Directions\n\nA controlled study could vary index organization and adaptive retrieval independently, hold the reader and corpus fixed, and stratify questions by how far apart their supporting passages occur [1][2][3]. Scoring evidence recall, citation precision and answer correctness together would distinguish missing passages from failures to use passages that were retrieved [3][5][6]. Testing citations against original text would also show how often multilevel summaries preserve the details needed to support an answer [1][2][6].\n\n## References\n\n- [1] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval — paper `2401.18059`, chunk `2401.18059::fulltext_sec_1`, node `N0.1`.\n- [2] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval — paper `2401.18059`, chunk `2401.18059::fulltext_sec_16`, node `N0.1`.\n- [3] Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection — paper `2310.11511`, chunk `2310.11511::fulltext_sec_2`, node `N0.2`.\n- [4] Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection — paper `2310.11511`, chunk `2310.11511::fulltext_sec_4`, node `N0.2`.\n- [5] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval — paper `2401.18059`, chunk `2401.18059::fulltext_table_8`, node `N0.3`.\n- [6] Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection — paper `2310.11511`, chunk `2310.11511::fulltext_table_7`, node `N0.3`.\n- [7] Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection — paper `2310.11511`, chunk `2310.11511::fulltext_table_7`, node `N0.3`.\n",
+      "citations": [
+        {
+          "index": 1,
+          "evidence_id": "ev_7acfd962ca0abf81",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_sec_1",
+          "source_quote": "recursively embedding, clustering, and summarizing chunks of text",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 2,
+          "evidence_id": "ev_9e76b3635d1d19f8",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_sec_16",
+          "source_quote": "considering all nodes in the tree simultaneously",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        {
+          "index": 3,
+          "evidence_id": "ev_7fb438a4c323aa90",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_sec_2",
+          "source_quote": "categorized into retrieval and critique tokens",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        {
+          "index": 4,
+          "evidence_id": "ev_49ba0b1396698940",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_sec_4",
+          "source_quote": "flexibly adjust retrieval frequency for different downstream applications",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        {
+          "index": 5,
+          "evidence_id": "ev_05f29ebb2cf9cc8a",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_table_8",
+          "source_quote": "| RAPTOR + GPT-4 | 82.6 | 76.2 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        {
+          "index": 6,
+          "evidence_id": "ev_f5c446c51aaea7c3",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_table_7",
+          "source_quote": "| Our Self-Rag 13b | 55.8 | 69.3 | 74.5 | 73.1 | 80.2 | 31.7 | 37.0 | 71.6 | 70.3 | 71.3 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        {
+          "index": 7,
+          "evidence_id": "ev_189821becdd0c4ce",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_table_7",
+          "source_quote": "| Our Self-Rag 7b | 54.9 | 66.4 | 72.4 | 67.3 | 81.2 | 30.0 | 35.7 | 74.3 | 66.9 | 67.8 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        }
+      ],
+      "reconciled_tables": {
+        "tables": [
+          {
+            "benchmark": "asqa",
+            "rows": [
+              {
+                "benchmark": "asqa",
+                "paper_id": "2310.11511",
+                "method": "Self-RAG 13B",
+                "citation_precision": 70.3,
+                "citation_recall": 71.3
+              },
+              {
+                "benchmark": "asqa",
+                "paper_id": "2310.11511",
+                "method": "Self-RAG 7B",
+                "citation_precision": 66.9,
+                "citation_recall": 67.8
+              }
+            ],
+            "markdown_table": "| paper_id | method | citation_precision | citation_recall |\n| --- | --- | --- | --- |\n| 2310.11511 | Self-RAG 13B | 70.3 | 71.3 |\n| 2310.11511 | Self-RAG 7B | 66.9 | 67.8 |",
+            "paper_ids": [
+              "2310.11511"
+            ]
+          },
+          {
+            "benchmark": "quality",
+            "rows": [
+              {
+                "benchmark": "quality",
+                "paper_id": "2401.18059",
+                "method": "RAPTOR + GPT-4",
+                "accuracy_pct": 82.6,
+                "hard_accuracy_pct": 76.2
+              }
+            ],
+            "markdown_table": "| paper_id | method | accuracy_pct | hard_accuracy_pct |\n| --- | --- | --- | --- |\n| 2401.18059 | RAPTOR + GPT-4 | 82.6 | 76.2 |",
+            "paper_ids": [
+              "2401.18059"
+            ]
+          }
+        ],
+        "conflicts": []
+      },
+      "metrics": {
+        "valid_citation_rate": 1.0,
+        "citation_coverage": 1.0,
+        "citation_count": 45,
+        "invalid_citation_count": 0,
+        "substantive_sentence_count": 17,
+        "total_tool_calls": 4
+      },
+      "tree": {
+        "topic": "How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?",
+        "root_id": "N0",
+        "nodes": {
+          "N0": {
+            "node_id": "N0",
+            "sub_topic": "How do RAPTOR and Self-RAG improve evidence use in retrieval-augmented generation?",
+            "depth": 0,
+            "parent_id": null,
+            "prev_sibling_id": null,
+            "children_ids": [
+              "N0.1",
+              "N0.2",
+              "N0.3"
+            ],
+            "summary_h": "RAPTOR indexes both direct passages and recursively generated summaries. Self-RAG uses learned retrieval and critique decisions at generation time. QuALITY accuracy and ASQA citation precision and recall measure different outcomes.",
+            "evidence_e": [],
+            "local_observations": [],
+            "status": "split",
+            "tool_calls_count": 0,
+            "token_usage": 0
+          },
+          "N0.1": {
+            "node_id": "N0.1",
+            "sub_topic": "Corpus indexing and retrieval granularity",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": null,
+            "children_ids": [],
+            "summary_h": "RAPTOR indexes both direct passages and recursively generated summaries.",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_7acfd962ca0abf81",
+                "claim": "RAPTOR builds a bottom-up index of recurring summaries.",
+                "metric_table": {},
+                "paper_id": "2401.18059",
+                "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+                "year": 2024,
+                "source_chunk_id": "2401.18059::fulltext_sec_1",
+                "source_quote": "recursively embedding, clustering, and summarizing chunks of text"
+              },
+              {
+                "evidence_id": "ev_9e76b3635d1d19f8",
+                "claim": "Collapsed retrieval ranks nodes from multiple levels together.",
+                "metric_table": {},
+                "paper_id": "2401.18059",
+                "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+                "year": 2024,
+                "source_chunk_id": "2401.18059::fulltext_sec_16",
+                "source_quote": "considering all nodes in the tree simultaneously"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.2": {
+            "node_id": "N0.2",
+            "sub_topic": "Adaptive retrieval and critique",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.1",
+            "children_ids": [],
+            "summary_h": "Self-RAG uses learned retrieval and critique decisions at generation time.",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_7fb438a4c323aa90",
+                "claim": "Self-RAG represents retrieval decisions and critique with separate tokens.",
+                "metric_table": {},
+                "paper_id": "2310.11511",
+                "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+                "year": 2023,
+                "source_chunk_id": "2310.11511::fulltext_sec_2",
+                "source_quote": "categorized into retrieval and critique tokens"
+              },
+              {
+                "evidence_id": "ev_49ba0b1396698940",
+                "claim": "Self-RAG allows retrieval frequency to change at inference.",
+                "metric_table": {},
+                "paper_id": "2310.11511",
+                "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+                "year": 2023,
+                "source_chunk_id": "2310.11511::fulltext_sec_4",
+                "source_quote": "flexibly adjust retrieval frequency for different downstream applications"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 1,
+            "token_usage": 0
+          },
+          "N0.3": {
+            "node_id": "N0.3",
+            "sub_topic": "Long-document accuracy and citation quality",
+            "depth": 1,
+            "parent_id": "N0",
+            "prev_sibling_id": "N0.2",
+            "children_ids": [],
+            "summary_h": "QuALITY accuracy and ASQA citation precision and recall measure different outcomes.",
+            "evidence_e": [
+              {
+                "evidence_id": "ev_05f29ebb2cf9cc8a",
+                "claim": "The RAPTOR configuration scored 82.6% on the QuALITY test set and 76.2% on the hard subset.",
+                "metric_table": {
+                  "benchmark": "QuALITY",
+                  "method": "RAPTOR + GPT-4",
+                  "accuracy_pct": 82.6,
+                  "hard_accuracy_pct": 76.2
+                },
+                "paper_id": "2401.18059",
+                "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+                "year": 2024,
+                "source_chunk_id": "2401.18059::fulltext_table_8",
+                "source_quote": "| RAPTOR + GPT-4 | 82.6 | 76.2 |"
+              },
+              {
+                "evidence_id": "ev_f5c446c51aaea7c3",
+                "claim": "Self-RAG 13B recorded 70.3 citation precision and 71.3 citation recall on ASQA.",
+                "metric_table": {
+                  "benchmark": "ASQA",
+                  "method": "Self-RAG 13B",
+                  "citation_precision": 70.3,
+                  "citation_recall": 71.3
+                },
+                "paper_id": "2310.11511",
+                "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+                "year": 2023,
+                "source_chunk_id": "2310.11511::fulltext_table_7",
+                "source_quote": "| Our Self-Rag 13b | 55.8 | 69.3 | 74.5 | 73.1 | 80.2 | 31.7 | 37.0 | 71.6 | 70.3 | 71.3 |"
+              },
+              {
+                "evidence_id": "ev_189821becdd0c4ce",
+                "claim": "Self-RAG 7B recorded 66.9 citation precision and 67.8 citation recall on ASQA.",
+                "metric_table": {
+                  "benchmark": "ASQA",
+                  "method": "Self-RAG 7B",
+                  "citation_precision": 66.9,
+                  "citation_recall": 67.8
+                },
+                "paper_id": "2310.11511",
+                "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+                "year": 2023,
+                "source_chunk_id": "2310.11511::fulltext_table_7",
+                "source_quote": "| Our Self-Rag 7b | 54.9 | 66.4 | 72.4 | 67.3 | 81.2 | 30.0 | 35.7 | 74.3 | 66.9 | 67.8 |"
+              }
+            ],
+            "local_observations": [],
+            "status": "leaf_confirmed",
+            "tool_calls_count": 2,
+            "token_usage": 0
+          }
+        }
+      },
+      "traceability_links": {
+        "1": {
+          "index": 1,
+          "evidence_id": "ev_7acfd962ca0abf81",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_sec_1",
+          "source_quote": "recursively embedding, clustering, and summarizing chunks of text",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "2": {
+          "index": 2,
+          "evidence_id": "ev_9e76b3635d1d19f8",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_sec_16",
+          "source_quote": "considering all nodes in the tree simultaneously",
+          "node_id": "N0.1",
+          "node_path": [
+            "N0",
+            "N0.1"
+          ]
+        },
+        "3": {
+          "index": 3,
+          "evidence_id": "ev_7fb438a4c323aa90",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_sec_2",
+          "source_quote": "categorized into retrieval and critique tokens",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        "4": {
+          "index": 4,
+          "evidence_id": "ev_49ba0b1396698940",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_sec_4",
+          "source_quote": "flexibly adjust retrieval frequency for different downstream applications",
+          "node_id": "N0.2",
+          "node_path": [
+            "N0",
+            "N0.2"
+          ]
+        },
+        "5": {
+          "index": 5,
+          "evidence_id": "ev_05f29ebb2cf9cc8a",
+          "paper_id": "2401.18059",
+          "paper_title": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+          "year": 2024,
+          "source_chunk_id": "2401.18059::fulltext_table_8",
+          "source_quote": "| RAPTOR + GPT-4 | 82.6 | 76.2 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        "6": {
+          "index": 6,
+          "evidence_id": "ev_f5c446c51aaea7c3",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_table_7",
+          "source_quote": "| Our Self-Rag 13b | 55.8 | 69.3 | 74.5 | 73.1 | 80.2 | 31.7 | 37.0 | 71.6 | 70.3 | 71.3 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        },
+        "7": {
+          "index": 7,
+          "evidence_id": "ev_189821becdd0c4ce",
+          "paper_id": "2310.11511",
+          "paper_title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+          "year": 2023,
+          "source_chunk_id": "2310.11511::fulltext_table_7",
+          "source_quote": "| Our Self-Rag 7b | 54.9 | 66.4 | 72.4 | 67.3 | 81.2 | 30.0 | 35.7 | 74.3 | 66.9 | 67.8 |",
+          "node_id": "N0.3",
+          "node_path": [
+            "N0",
+            "N0.3"
+          ]
+        }
+      }
+    }
+  }
+]

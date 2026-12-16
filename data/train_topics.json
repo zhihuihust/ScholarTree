@@ -1,0 +1,302 @@
+[
+  {
+    "id": "train_001",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey span-based and generative approaches to answering questions about scientific papers. How do evidence selection and unanswerable questions affect QASPER results?"
+  },
+  {
+    "id": "train_002",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare graph-based and iterative retrieval for multi-hop question answering on HotpotQA, focusing on supporting-fact recall and error propagation."
+  },
+  {
+    "id": "train_003",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review Dense Passage Retrieval, REALM, and RAG for open-domain question answering. Which negative-sampling and indexing choices matter on Natural Questions and TriviaQA?"
+  },
+  {
+    "id": "train_004",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare BM25, dense dual encoders, and ColBERT on passage ranking in MS MARCO. How do index size, latency, and zero-shot transfer to BEIR differ?"
+  },
+  {
+    "id": "train_005",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey extractive and abstractive scientific paper summarization on arXiv and PubMed. Compare how systems select sections and preserve findings from the source."
+  },
+  {
+    "id": "train_006",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review factuality metrics for news summarization, including FactCC, QAGS, and entailment-based scoring. Which errors do human annotations on CNN/DailyMail expose?"
+  },
+  {
+    "id": "train_007",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare table question answering on WikiTableQuestions across neural semantic parsers and TAPAS-style pretrained models. Include denotation accuracy and compositional errors."
+  },
+  {
+    "id": "train_008",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey joint entity and relation extraction for scientific publications. Compare DyGIE++ and SciIE on SciERC, with attention to cross-sentence relations."
+  },
+  {
+    "id": "train_009",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review nested named entity recognition on ACE and GENIA. Compare span classification, layered tagging, and hypergraph decoding under the same evaluation protocol."
+  },
+  {
+    "id": "train_010",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare document-level relation extraction approaches on DocRED, focusing on long-distance entities, evidence sentences, and incomplete annotations."
+  },
+  {
+    "id": "train_011",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey cross-document claim verification on the FEVER benchmark. How do candidate retrieval, evidence aggregation, and label supervision affect performance?"
+  },
+  {
+    "id": "train_012",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare constrained decoding and sequence-to-sequence semantic parsing for text-to-SQL on Spider, including execution accuracy and schema linking errors."
+  },
+  {
+    "id": "train_013",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review task-oriented dialogue state tracking on MultiWOZ. Compare generation and classification approaches while accounting for annotation corrections across dataset versions."
+  },
+  {
+    "id": "train_014",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey persona consistency in open-domain dialogue using Persona-Chat, with a comparison of retrieval-based systems, generative models, and human judgment."
+  },
+  {
+    "id": "train_015",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare multilingual neural machine translation strategies for low-resource language pairs, focusing on back-translation, transfer from related languages, and WMT evaluation."
+  },
+  {
+    "id": "train_016",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review lexical alignment and contextual embeddings for cross-lingual named entity recognition. Compare annotation projection and zero-shot transfer on WikiAnn."
+  },
+  {
+    "id": "train_017",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey span-ranking methods for English coreference resolution on OntoNotes, focusing on mention pruning, antecedent selection, and evaluation metrics."
+  },
+  {
+    "id": "train_018",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare neural dependency parsing for low-resource languages in Universal Dependencies. Examine biaffine scoring, multilingual transfer, and differences across treebanks."
+  },
+  {
+    "id": "train_019",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Review argument mining in persuasive essays. Compare pipeline and joint models for identifying argument components and classifying support or attack relations."
+  },
+  {
+    "id": "train_020",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Compare sentence embedding objectives for semantic textual similarity on STS-B. What changes when systems use NLI supervision, contrastive learning, or unsupervised pooling?"
+  },
+  {
+    "id": "train_021",
+    "domain": "qasper_nlp",
+    "language": "en",
+    "topic": "Survey automatic keyphrase generation for academic abstracts on KP20k, focusing on absent keyphrases, diversity, and evaluation under exact versus stemmed matching."
+  },
+  {
+    "id": "train_022",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "综述 SQuAD 2.0 中不可回答问题的置信度校准方法，比较拒答阈值、负例构造和跨域泛化。"
+  },
+  {
+    "id": "train_023",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "调研在 NarrativeQA 和 TriviaQA 中处理长文档的方法，比较分段检索、稀疏注意力和证据截断对答案准确率的影响。"
+  },
+  {
+    "id": "train_024",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "比较 XSum 上抽象式摘要的内容压缩方法，梳理 BART、PEGASUS 的预训练目标以及人物和数字错误的评测方式。"
+  },
+  {
+    "id": "train_025",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "综述 AMR 语义解析的图生成与序列生成方法，比较 Smatch 得分及其对重入结构和否定现象的诊断能力。"
+  },
+  {
+    "id": "train_026",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "调研基于 Wizard of Wikipedia 的知识型对话，比较知识句选择、生成条件设计以及人工评估的准确性。"
+  },
+  {
+    "id": "train_027",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "综述语法纠错中的序列编辑和序列生成方法，结合 CoNLL-2014 与 BEA-2019 对比常见错误类型和 F0.5 指标。"
+  },
+  {
+    "id": "train_028",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "比较基于 SNLI 和 MultiNLI 的自然语言推断模型，重点分析 HANS 揭示的词汇重叠、子序列和成分启发式。"
+  },
+  {
+    "id": "train_029",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "调查 TACRED 句级关系分类中标签噪声的影响，比较 TACREV 与 Re-TACRED 的重标注策略及各类错误。"
+  },
+  {
+    "id": "train_030",
+    "domain": "qasper_nlp",
+    "language": "zh",
+    "topic": "综述文本风格迁移中的情感转换方法，比较平行与非平行训练，并讨论 Yelp 上内容保留与流畅度的人工评估。"
+  },
+  {
+    "id": "train_031",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey how Toolformer, ToolLLM, and Gorilla learn to select APIs and produce valid arguments. Compare supervision sources, schema generalization, and tool execution accuracy."
+  },
+  {
+    "id": "train_032",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare retrieval and compression policies for long-term memory in LLM assistants using LongMemEval and LoCoMo. Focus on temporal updates and stale memories."
+  },
+  {
+    "id": "train_033",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey ReAct, Plan-and-Solve, and Tree of Thoughts for multi-step reasoning. How do planning structure, feedback, and search budget affect task completion?"
+  },
+  {
+    "id": "train_034",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare repository navigation and test-driven repair in SWE-agent, Agentless, and OpenHands. Use SWE-bench Lite and Verified measurements with clear compute budgets."
+  },
+  {
+    "id": "train_035",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Review role specialization and message routing in AutoGen, CAMEL, and MetaGPT. Which ablations separate the benefits of coordination from additional model calls?"
+  },
+  {
+    "id": "train_036",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey evaluation methods for interactive agents in AgentBench and AgentBoard. Compare final success, intermediate progress, and reproducibility across environments."
+  },
+  {
+    "id": "train_037",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare CLIP, ALIGN, and SigLIP for image–text representation learning, with an emphasis on contrastive objectives, data scale, and retrieval on COCO and Flickr30K."
+  },
+  {
+    "id": "train_038",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Review open-vocabulary detection with RegionCLIP, GLIP, and Grounding DINO. Compare transfer protocols on LVIS, supervision, and performance on tail classes."
+  },
+  {
+    "id": "train_039",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Survey LLM inference scheduling with PagedAttention, continuous batching, and prefill–decode disaggregation. Compare throughput and tail latency under mixed request lengths."
+  },
+  {
+    "id": "train_040",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Compare speculative decoding strategies such as draft-model sampling, Medusa, and EAGLE. Under which acceptance rates and batching regimes do speedups hold?"
+  },
+  {
+    "id": "train_041",
+    "domain": "agent_systems",
+    "language": "en",
+    "topic": "Review benchmark design for instruction-following web agents using WebArena and MiniWoB++. Compare action representations, task coverage, and reproducibility."
+  },
+  {
+    "id": "train_042",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "调研具身智能体在 ALFWorld 与 VirtualHome 中的语言规划方法，对比分层任务分解、环境反馈和动作可执行性。"
+  },
+  {
+    "id": "train_043",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "综述 Reflexion 与 Self-Refine 的迭代反馈机制，比较反馈来源、停止条件及其在代码和推理基准中的消融结果。"
+  },
+  {
+    "id": "train_044",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "比较 FlashAttention 与 FlashAttention-2 的精确注意力实现，梳理显存访问、并行策略和不同序列长度的实测吞吐。"
+  },
+  {
+    "id": "train_045",
+    "domain": "agent_systems",
+    "language": "zh",
+    "topic": "综述视频语言模型的时序信息建模方法，结合 MSR-VTT 和 ActivityNet-QA 分析帧采样及跨帧融合对评测结果的影响。"
+  },
+  {
+    "id": "train_046",
+    "domain": "medical_ai",
+    "language": "en",
+    "topic": "Survey atrial fibrillation detection in ambulatory single-lead ECG and Holter recordings. Compare signal preprocessing, patient-level validation, and sensitivity at fixed false-alarm rates."
+  },
+  {
+    "id": "train_047",
+    "domain": "medical_ai",
+    "language": "en",
+    "topic": "Compare clinical named entity recognition and negation detection on i2b2 and n2c2 notes. Evaluate how domain pretraining and annotation differences affect transfer."
+  },
+  {
+    "id": "train_048",
+    "domain": "medical_ai",
+    "language": "en",
+    "topic": "Survey EHR sequence models for in-hospital mortality and length-of-stay prediction on MIMIC-III and MIMIC-IV. Compare handling of irregular measurements and cohort definitions."
+  },
+  {
+    "id": "train_049",
+    "domain": "medical_ai",
+    "language": "zh",
+    "topic": "综述 MIT-BIH 与 INCART 上室性早搏的逐搏分类，比较患者间划分下的类别不平衡处理和检测指标。"
+  },
+  {
+    "id": "train_050",
+    "domain": "medical_ai",
+    "language": "zh",
+    "topic": "调研从出院小结自动预测 ICD 编码的方法，结合 MIMIC-III 与 MIMIC-IV 分析长文本截断、标签长尾和层级编码。"
+  }
+]
