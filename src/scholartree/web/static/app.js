@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216l";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261216l";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216n";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261216n";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
