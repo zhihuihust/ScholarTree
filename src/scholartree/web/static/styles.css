@@ -20,7 +20,9 @@
     "Microsoft YaHei", system-ui, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper); transition: opacity 110ms ease-out; }
+@keyframes i18n-fallback { to { opacity: 1; } }
+.i18n-pending body { opacity: 0; animation: i18n-fallback 0s 1.5s forwards; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .64; }
@@ -544,6 +546,7 @@ dialog input:focus, dialog select:focus { outline: 2px solid #a69cf5; outline-of
   .history-list { flex: 1 0 96px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  body { transition: none; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .hero-mark.is-blooming svg path { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; opacity: 1; }
 }

@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216n";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261216n";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216o";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261216o";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -2646,8 +2646,12 @@ function bindEvents() {
 }
 
 async function initialize() {
-  bindEvents();
-  localize();
+  try {
+    bindEvents();
+    localize();
+  } finally {
+    document.documentElement.classList.remove("i18n-pending");
+  }
   bloomHeroTree();
   const version = state.ownerVersion;
   const tasks = [

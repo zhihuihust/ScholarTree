@@ -358,7 +358,9 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
             )
-        if request.url.path == "/" or request.url.path.startswith(("/api/", "/static/")):
+        if request.url.path.startswith("/static/") and request.query_params.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif request.url.path == "/" or request.url.path.startswith(("/api/", "/static/")):
             response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 

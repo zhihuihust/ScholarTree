@@ -51,10 +51,12 @@ def test_root_assets_and_bilingual_presets(web):
     with TestClient(app) as client:
         home = client.get("/")
         assert home.status_code == 200
+        assert '<html lang="zh" class="i18n-pending">' in home.text
+        assert home.headers["Cache-Control"] == "no-store, max-age=0"
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'name="max_depth" type="hidden" value="3"' in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261216n"' in home.text
+            assert f'/static/{name}?v=20261216o"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -83,8 +85,13 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        assert client.get("/static/app.js").text.count("?v=20261216n") == 2
-        presets = client.get("/api/presets").json()
+        versioned_styles = client.get("/static/styles.css?v=20261216o")
+        assert versioned_styles.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+        assert client.get("/static/styles.css").headers["Cache-Control"] == "no-store, max-age=0"
+        assert client.get("/static/app.js").text.count("?v=20261216o") == 2
+        presets_response = client.get("/api/presets")
+        assert presets_response.headers["Cache-Control"] == "no-store, max-age=0"
+        presets = presets_response.json()
         assert set(presets) == {"zh", "en"}
         assert all(len(set(topics)) == 4 for topics in presets.values())
         assert all(re.search("[\u3400-\u9fff]", topic) for topic in presets["zh"])
