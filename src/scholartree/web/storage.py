@@ -349,7 +349,7 @@ class Storage:
     def save_run(self, owner: str, payload: dict[str, Any]) -> None:
         with self._connection() as db:
             db.execute(
-                """INSERT INTO research_runs
+                """INSERT OR REPLACE INTO research_runs
                    (run_id, owner_key, topic, language, mode, compare_flat,
                     payload_json, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",

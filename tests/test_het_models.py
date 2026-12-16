@@ -52,6 +52,28 @@ def test_controller_requires_action_specific_fields(action_type, valid, invalid)
             ControllerAction(action_type=action_type, reasoning="Reason", **kwargs)
 
 
+def test_controller_split_scopes_are_optional_and_match_topics():
+    split = {"action_type": "SplitSubTopics", "reasoning": "Reason", "sub_topics": ["A", "B"]}
+    assert ControllerAction.model_validate(split).sub_topic_scopes == []
+    scopes = ["core", "focused"]
+    assert (
+        ControllerAction.model_validate({**split, "sub_topic_scopes": scopes}).sub_topic_scopes
+        == scopes
+    )
+    with pytest.raises(ValidationError, match="sub_topic_scopes must match"):
+        ControllerAction.model_validate({**split, "sub_topic_scopes": ["focused"]})
+
+
+def test_split_assigns_branch_scopes_and_defaults_to_core():
+    tree = HETTree.create_root("Topic")
+    with pytest.raises(ValueError, match="scopes must match"):
+        tree.split_node(tree.root_id, ["A", "B"], scopes=["focused"])
+    assert len(tree.nodes) == 1 and tree.nodes[tree.root_id].status == "exploring"
+    core, focused = tree.split_node(tree.root_id, ["A", "B"], scopes=["core", "focused"])
+    assert core.branch_scope == "core" and focused.branch_scope == "focused"
+    assert all(child.branch_scope == "core" for child in tree.split_node(core.node_id, ["C", "D"]))
+
+
 def test_hierarchical_edges_and_isolated_context_release():
     tree = HETTree.create_root("Software repair")
     root = tree.nodes["N0"]

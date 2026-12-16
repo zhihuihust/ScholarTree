@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+BranchScope = Literal["core", "focused"]
+
 
 class _StrictModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
@@ -25,6 +27,7 @@ class EvidenceItem(_StrictModel):
 class HETNode(_StrictModel):
     node_id: str
     sub_topic: str
+    branch_scope: BranchScope = "core"
     depth: int = Field(default=0, ge=0)
     parent_id: str | None = None
     prev_sibling_id: str | None = None
@@ -43,6 +46,7 @@ class ControllerAction(_StrictModel):
     tool_name: str | None = None
     tool_args: dict[str, Any] = Field(default_factory=dict)
     sub_topics: list[str] = Field(default_factory=list)
+    sub_topic_scopes: list[BranchScope] = Field(default_factory=list)
     summary_h: str | None = None
     extracted_evidence: list[EvidenceItem] = Field(default_factory=list)
     abort_reason: str | None = None
@@ -56,6 +60,8 @@ class ControllerAction(_StrictModel):
             case "SplitSubTopics":
                 if len(self.sub_topics) < 2 or any(not topic.strip() for topic in self.sub_topics):
                     raise ValueError("SplitSubTopics requires at least two non-empty sub_topics")
+                if self.sub_topic_scopes and len(self.sub_topic_scopes) != len(self.sub_topics):
+                    raise ValueError("sub_topic_scopes must match the length of sub_topics")
             case "ConfirmLeaf":
                 if not (self.summary_h or "").strip():
                     raise ValueError("ConfirmLeaf requires a non-empty summary_h")
@@ -81,15 +87,20 @@ class HETTree(_StrictModel):
             raise ValueError(f"Node {node_id} is {node.status} and cannot be updated")
         return node
 
-    def split_node(self, node_id: str, sub_topics: list[str]) -> list[HETNode]:
+    def split_node(
+        self, node_id: str, sub_topics: list[str], scopes: list[BranchScope] | None = None
+    ) -> list[HETNode]:
         parent = self._exploring_node(node_id)
         if len(sub_topics) < 2 or any(not topic.strip() for topic in sub_topics):
             raise ValueError("A split requires at least two non-empty sub_topics")
+        if scopes and len(scopes) != len(sub_topics):
+            raise ValueError("scopes must match the length of sub_topics")
 
         children = [
             HETNode(
                 node_id=f"{node_id}.{index}",
                 sub_topic=topic,
+                branch_scope=scopes[index - 1] if scopes else "core",
                 depth=parent.depth + 1,
                 parent_id=node_id,
                 prev_sibling_id=f"{node_id}.{index - 1}" if index > 1 else None,

@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216a";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261216a";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216j";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261216j";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -15,14 +15,20 @@ const messages = new Map();
 let toastTimer;
 let navigationVersion = 0;
 let historyVersion = 0;
+let replayController = null;
 let treeView;
 
 const paths = {
   sidebar: "M4 5h16v14H4z M9 5v14",
   document: "M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z M13 3v6h6 M9 13h6m-6 4h4",
-  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z " +
-    "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
-  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M5 21v-1a7 7 0 0 1 14 0v1",
+  settings: "M10.2 3.4C10.4 2.25 13.6 2.25 13.8 3.4C14 4.55 14.8 5.53 15.5 5.94C16.2 6.35 17.45 6.54 18.55 6.14" +
+    "C19.64 5.74 21.24 8.51 20.35 9.26C19.45 10.01 19 11.19 19 12C19 12.81 19.45 13.99 20.35 14.74" +
+    "C21.24 15.49 19.64 18.26 18.55 17.86C17.45 17.46 16.2 17.66 15.5 18.06C14.79 18.46 14 19.45 13.8 20.6" +
+    "C13.6 21.75 10.4 21.75 10.2 20.6C10 19.45 9.2 18.47 8.5 18.06C7.8 17.65 6.55 17.46 5.45 17.86" +
+    "C4.36 18.26 2.76 15.49 3.65 14.74C4.55 13.99 5 12.81 5 12C5 11.19 4.55 10.01 3.65 9.26" +
+    "C2.76 8.51 4.36 5.74 5.45 6.14C6.55 6.54 7.8 6.34 8.5 5.94C9.21 5.54 10 4.55 10.2 3.4Z " +
+    "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
+  user: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M6.3 19.7a6 6 0 0 1 11.4 0",
   chevron: "m6 9 6 6 6-6",
   plus: "M12 5v14 M5 12h14", minus: "M5 12h14", close: "m6 6 12 12 M18 6 6 18",
   eye: "M2 12s3-6 10-6 10 6 10 6-3 6-10 6-10-6-10-6z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0z",
@@ -35,7 +41,6 @@ const paths = {
   arrow: "M5 12h13m-5-5 5 5-5 5", back: "M19 12H6m5 5-5-5 5-5",
   book: "M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14",
   layers: "m12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5",
-  code: "m8 6-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16",
   chart: "M4 4v16h16 M8 16v-3m5 3V8m5 8v-6",
   logout: "M12 4H4v16h8 M9 12h12m-4-4 4 4-4 4",
   trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v6m4-6v6",
@@ -45,7 +50,6 @@ const paths = {
   network: "M12 8v8m-4-4h8 M8 4h8v4H8z M8 16h8v4H8z M2 9h4v6H2z M18 9h4v6h-4z",
   activity: "M3 13h4l3-7 4 12 3-5h4",
   external: "M14 4h6v6 M20 4l-9 9 M10 5H5v14h14v-5",
-  heart: "M3 12h4l2-4 3 8 2-4h7 M3 7a5 5 0 0 1 9-1 5 5 0 0 1 9 1c2 5-3 10-9 14-6-4-11-9-9-14z",
 };
 
 function brandLogoSvg() {
@@ -53,17 +57,20 @@ function brandLogoSvg() {
     viewBox: "2 2 20 20", fill: "none", "stroke-linecap": "round", "aria-hidden": "true",
   });
   const strokes = [
-    ["M11.8 12.6V4.0", "#111827", 1.95],
-    ["M11.8 16.5L4.0 13.4", "#111827", 1.85],
-    ["M11.8 15.0L18.4 12.6", "#111827", 1.45],
-    ["M11.8 13.2L5.5 7.9", "#111827", 1.55],
-    ["M11.8 12.2L19.6 5.6", "#111827", 2.1],
-    ["M11.8 9.2L7.8 4.4", "#111827", 1.9],
-    ["M11.8 7.6L14.9 3.6", "#111827", 1.4],
-    ["M11.8 20.6V12.6", "#5b52f0", 2.25],
+    ["M11.8 20.6V12.6", "#5b52f0", 2.25, "tree-trunk-lower", 0, 280],
+    ["M11.8 12.6V4.0", "#111827", 1.95, "tree-trunk-upper", 180, 260],
+    ["M11.8 16.5L4.0 13.4", "#111827", 1.85, "tree-branch", 210, 300],
+    ["M11.8 15.0L18.4 12.6", "#111827", 1.45, "tree-branch", 260, 300],
+    ["M11.8 13.2L5.5 7.9", "#111827", 1.55, "tree-branch", 320, 300],
+    ["M11.8 12.2L19.6 5.6", "#111827", 2.1, "tree-branch", 380, 300],
+    ["M11.8 9.2L7.8 4.4", "#111827", 1.9, "tree-branch", 440, 300],
+    ["M11.8 7.6L14.9 3.6", "#111827", 1.4, "tree-branch", 500, 300],
   ];
-  for (const [d, stroke, width] of strokes) {
-    svg.append(svgElement("path", { d, stroke, "stroke-width": width }));
+  for (const [d, stroke, width, className, delay, duration] of strokes) {
+    const path = svgElement("path", { d, stroke, "stroke-width": width, pathLength: 1, class: className });
+    path.style.setProperty("--grow-delay", `${delay}ms`);
+    path.style.setProperty("--grow-duration", `${duration}ms`);
+    svg.append(path);
   }
   return svg;
 }
@@ -71,7 +78,8 @@ function brandLogoSvg() {
 function icon(name) {
   if (name === "tree") return brandLogoSvg();
   const svg = svgElement("svg", {
-    viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.7,
+    viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    "stroke-width": name === "user" || name === "settings" ? 1.75 : 1.7,
     "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
   });
   svg.append(svgElement("path", { d: paths[name] }));
@@ -215,7 +223,10 @@ function renderSidebarVisibility() {
   $("#sidebar").inert = mobile && !drawerOpen;
   $("#main").inert = drawerOpen;
   $("#sidebar-backdrop").hidden = !drawerOpen;
-  toggle.inert = collapsed && !peek;
+  const rail = collapsed && !peek;
+  toggle.inert = rail;
+  $("#language-switch").inert = rail;
+  $("#rail-language").inert = !rail;
   renderSidebarToggle(toggle, mobile ? drawerOpen : !collapsed || peek,
     mobile ? "hideSidebar" : collapsed ? "pinSidebar" : "collapseSidebar");
   renderSidebarToggle($("#mobile-sidebar-toggle"), drawerOpen, drawerOpen ? "hideSidebar" : "showSidebar");
@@ -252,7 +263,7 @@ function bindSidebar() {
   sidebar.addEventListener("close", closePeek, true);
   for (const dialog of dialogs) dialog.addEventListener("close", closePeek);
   sidebar.addEventListener("focusin", ({ target }) => {
-    if (target.matches(":focus-visible")) openPeek();
+    if (target.id !== "rail-language" && target.matches(":focus-visible")) openPeek();
   });
   sidebar.addEventListener("focusout", ({ relatedTarget }) => {
     if (!sidebar.contains(relatedTarget)) queueMicrotask(closePeek);
@@ -303,8 +314,17 @@ function cancelResearch() {
   renderRunNavigation();
 }
 
+function bloomHeroTree() {
+  const mark = $(".hero-mark");
+  mark.classList.remove("is-blooming");
+  if (reducedMotion.matches) return;
+  void mark.offsetWidth;
+  mark.classList.add("is-blooming");
+}
+
 function showHome({ clear = false, focus = false } = {}) {
   navigationVersion++;
+  stopShowcaseReplay();
   clearFlyLine();
   state.view = "home";
   state.viewingActive = false;
@@ -314,6 +334,7 @@ function showHome({ clear = false, focus = false } = {}) {
   moveComposer(false);
   $("#workspace").hidden = true;
   $("#home").hidden = false;
+  bloomHeroTree();
   if (clear) $("#topic").value = "";
   setMessage("#research-error", null);
   if (drawerOpen) setDrawer(false);
@@ -369,13 +390,11 @@ function renderHistory() {
     open.title = run.topic;
     open.setAttribute("aria-label", run.topic);
     if (isCurrent) open.setAttribute("aria-current", "true");
-    const meta = el("span", "history-badges");
-    meta.append(badge(modeLabel(run.mode), run.mode === "demo" ? "indigo" : "green"),
-      badge(label("historyCounts", { nodes: number(run.node_count), citations: number(run.citation_count) })));
     const documentIcon = el("span", "history-icon");
     documentIcon.dataset.icon = "document";
+    documentIcon.setAttribute("aria-hidden", "true");
     documentIcon.append(icon("document"));
-    open.append(documentIcon, el("span", "history-title", run.topic), meta);
+    open.append(documentIcon, el("span", "history-title", run.topic));
     const remove = el("button", "icon-button history-delete");
     remove.type = "button";
     remove.append(icon("trash"));
@@ -403,8 +422,6 @@ function renderRunNavigation() {
   $("#running-topic").lang = run.language;
   open.title = run.topic;
   open.setAttribute("aria-label", run.topic);
-  const count = label("runningNodes", { count: number(Object.keys(run.graph.nodes).length) });
-  if ($("#running-count").textContent !== count) $("#running-count").textContent = count;
   const banner = label("backgroundRun", { topic: run.topic });
   if ($("#background-run-text").textContent !== banner) $("#background-run-text").textContent = banner;
   $("#stop-run").disabled = $("#stop-running-job").disabled = run.controller.signal.aborted;
@@ -421,23 +438,39 @@ async function refreshHistory() {
 
 async function openRun(runId, showcase = false) {
   const version = ++navigationVersion;
+  const owner = state.ownerVersion;
+  if (replayController) finishShowcaseReplay(replayController);
   try {
-    const report = showcase
-      ? await (state.showcaseRuns.get(runId) ?? loadShowcase(runId))
-      : await api(`/api/runs/${runId}`);
+    let report;
+    if (showcase) {
+      const { run_id } = await api(`/api/showcases/${runId}/history`, { method: "POST" });
+      if (owner !== state.ownerVersion) return;
+      refreshHistory().catch((error) => {
+        if (owner === state.ownerVersion) toast(error.message, "error");
+      });
+      report = { ...await (state.showcaseRuns.get(runId) ?? loadShowcase(runId)), run_id };
+    } else {
+      report = await api(`/api/runs/${runId}`);
+    }
     if (version !== navigationVersion) return;
-    const run = runState(report);
-    for (const event of report.trace_events ?? []) collectEvent(run, event);
-    showWorkspace(run);
+    if (showcase) playShowcase(report);
+    else showSavedReport(report);
     $("#main").focus({ preventScroll: true });
   } catch (error) {
     if (version === navigationVersion) toast(error.message, "error");
   }
 }
 
+function showSavedReport(report) {
+  const run = runState(report);
+  for (const event of report.trace_events ?? []) collectEvent(run, event);
+  showWorkspace(run);
+}
+
 function showActiveRun() {
   if (!state.activeRun) return;
   navigationVersion++;
+  stopShowcaseReplay();
   if (!state.viewingActive) {
     showWorkspace(state.activeRun);
   } else {
@@ -485,24 +518,22 @@ function loadShowcase(id) {
 
 function renderShowcases() {
   const grid = $("#showcase-list");
-  const icons = { ecg: "heart", coding: "code", rag: "layers" };
   grid.replaceChildren();
   for (const run of state.showcases.filter((run) => run.language === state.language)) {
-    const glyph = icons[run.domain_tag] ?? "book";
     const button = el("button", "preset");
     button.type = "button";
     button.dataset.showcase = run.showcase_id;
-    const symbol = el("span", "preset-icon");
-    symbol.append(icon(glyph));
     const copy = el("span", "preset-copy");
-    copy.append(el("strong", null, run.topic), el("small", null, label("showcaseCounts", {
+    const meta = el("span", "preset-meta");
+    meta.append(el("small", null, label("showcaseCounts", {
       nodes: number(run.node_count), citations: number(run.citation_count), papers: number(run.paper_count),
     })));
-    if (run.has_ablation) copy.append(badge(label("ablation"), "green"));
+    if (run.has_ablation) meta.append(badge(label("ablation"), "green"));
+    copy.append(el("strong", null, run.topic), meta);
     const arrow = el("span", "preset-arrow");
     arrow.dataset.icon = "arrow";
     arrow.append(icon("arrow"));
-    button.append(symbol, copy, arrow);
+    button.append(copy, arrow);
     button.addEventListener("click", () => openRun(run.showcase_id, true));
     grid.append(button);
   }
@@ -568,12 +599,115 @@ function runState(report, controller = null) {
   return {
     id: id ?? Symbol("research"), topic, language, mode, compare, controller, report,
     startedAt: Date.parse(report.trace_events?.[0]?.ts) || (controller ? Date.now() : 0),
-    finishedAt: controller ? null : Date.parse(report.created_at),
+    finishedAt: controller ? null : Date.parse(report.finished_at ?? report.created_at),
     stage: null, graph: report.het.tree, steps: new Map(), nodeTimes: new Map(),
     groupedChildren: new Map(), timelineOpen: Boolean(controller),
     papers: paperIndex(report.retrieved_papers), failed: false, errorCode: null,
-    streaming: false, streamingMarkdown: "", surveyFrame: null,
+    replaying: false, streaming: false, streamingMarkdown: "", surveyFrame: null,
   };
+}
+
+const replayEventWeights = {
+  node_created: 175, node_split: 215, tool_started: 55, tool_finished: 145,
+  node_confirmed: 95, node_aborted: 95, aggregate_started: 180, aggregate_finished: 180,
+};
+
+function stopShowcaseReplay() {
+  if (!replayController) return;
+  const { run, frame } = replayController;
+  replayController = null;
+  cancelAnimationFrame(frame);
+  stopStreamingSurvey(run);
+  clearFlyLine();
+}
+
+function finishShowcaseReplay(replay) {
+  if (replayController !== replay) return;
+  const { run, report, events, nextEvent } = replay;
+  const restoreFocus = document.activeElement === $("#skip-replay");
+  stopShowcaseReplay();
+  run.replaying = false;
+  run.finishedAt = Date.parse(report.finished_at ?? report.created_at);
+  run.report = report;
+  run.graph = report.het.tree;
+  run.papers = paperIndex(report.retrieved_papers);
+  for (let index = nextEvent; index < events.length; index++) collectEvent(run, events[index]);
+  run.timelineOpen = false;
+  $("#timeline-drawer").open = false;
+  renderWorkspace();
+  if (state.tab === "survey") $("#workspace-scroll").scrollTop = 0;
+  if (restoreFocus) $("#replay-showcase").focus({ preventScroll: true });
+}
+
+function playShowcase(report) {
+  stopShowcaseReplay();
+  const events = report.trace_events ?? [];
+  if (!events.length || reducedMotion.matches) {
+    showSavedReport(report);
+    return;
+  }
+  const run = runState({
+    ...report,
+    het: {
+      tree: { root_id: report.het.tree.root_id || "N0", topic: report.topic, nodes: {} },
+      citations: [], metrics: {}, reconciled_tables: { tables: [], conflicts: [] }, markdown: "",
+    },
+    retrieved_papers: [], trace_events: [],
+  });
+  run.replaying = true;
+  run.timelineOpen = true;
+  run.startedAt = Date.parse(events[0].ts) || 0;
+  run.replayTime = run.startedAt;
+  run.finishedAt = null;
+  const replay = { run, report, events, nextEvent: 0, frame: null };
+  replayController = replay;
+  showWorkspace(run);
+
+  // Keep the writer step active while typing, then use the recorded result to close it.
+  const trace = events.at(-1).type === "writer_finished" ? events.slice(0, -1) : events;
+  const weights = trace.map((event) => replayEventWeights[event.type] ?? 100);
+  const scale = 6300 / weights.reduce((sum, weight) => sum + weight, 0);
+  const draft = Array.from(report.het.markdown ?? "");
+  const chunkSize = Math.max(1, Math.ceil(draft.length / 110));
+  let traceStart;
+  let nextAt = 0;
+  let writingStart;
+  let typed = 0;
+
+  function advance(now) {
+    if (replayController !== replay || state.viewedRun !== run) return;
+    traceStart ??= now;
+    if (now - traceStart >= nextAt) {
+      if (replay.nextEvent < trace.length) {
+        const event = trace[replay.nextEvent];
+        run.replayTime = Date.parse(event.ts) || run.replayTime;
+        applyTraceEvent(run, event);
+        renderLiveEvent(event);
+        nextAt += weights[replay.nextEvent] * scale;
+        replay.nextEvent++;
+      } else if (draft.length) {
+        if (writingStart === undefined) {
+          writingStart = now;
+          run.streaming = true;
+          renderStreamingSurvey();
+        }
+        const end = Math.min(draft.length, Math.floor((now - writingStart) / 30) * chunkSize);
+        if (end > typed) {
+          run.streamingMarkdown += draft.slice(typed, end).join("");
+          typed = end;
+          renderStreamingSurvey();
+        } else if (typed === draft.length) {
+          finishShowcaseReplay(replay);
+          return;
+        }
+      } else {
+        finishShowcaseReplay(replay);
+        return;
+      }
+    }
+    replay.frame = requestAnimationFrame(advance);
+  }
+  replay.frame = requestAnimationFrame(advance);
 }
 
 async function research(event, showcase = null) {
@@ -604,6 +738,7 @@ async function research(event, showcase = null) {
     topic, language: data.language, mode: "api", compare: data.compare,
     het: { tree: { root_id: "N0", topic, nodes: {} }, citations: [], metrics: {} },
   }, new AbortController());
+  stopShowcaseReplay();
   state.activeRun = run;
   navigationVersion++;
   $("#topic").value = "";
@@ -637,7 +772,6 @@ async function research(event, showcase = null) {
           run.streaming = true;
           if (state.viewingActive) renderStreamingSurvey();
         }
-        if (event.type === "node_created" || event.type === "node_split") renderRunNavigation();
       }
       if (event.stage) {
         run.stage = event.stage;
@@ -1240,13 +1374,15 @@ function stepTitle(event) {
 }
 
 function renderExecutionStatus() {
-  const status = $("#execution-status");
-  const busy = state.viewingActive;
-  $("#mini-tree").dataset.running = busy;
-  status.className = busy ? "execution-active" : state.viewedRun.failed ? "execution-failed" : "";
-  status.textContent = label(busy ? (state.viewedRun.stage ? `stage_${state.viewedRun.stage}` : "researching") :
-    state.viewedRun.errorCode === "runStopped" ? "runStopped" : state.viewedRun.failed ? "failed" : "complete");
   const run = state.viewedRun;
+  const status = $("#execution-status");
+  const busy = state.viewingActive || run.replaying;
+  $("#mini-tree").dataset.running = busy;
+  status.className = busy ? "execution-active" : run.failed ? "execution-failed" : "";
+  const text = label(run.replaying ? "replayingShowcase" :
+    state.viewingActive ? (run.stage ? `stage_${run.stage}` : "researching") :
+      run.errorCode === "runStopped" ? "runStopped" : run.failed ? "failed" : "complete");
+  if (status.textContent !== text) status.textContent = text;
   const elapsed = run.startedAt && run.finishedAt
     ? duration(Math.max(0, run.finishedAt - run.startedAt)) : "—";
   const tools = run.report.het.metrics.total_tool_calls ??
@@ -1256,7 +1392,7 @@ function renderExecutionStatus() {
     papers: number(run.papers.size), duration: elapsed,
   });
   let empty = $("#timeline-empty");
-  if (!state.viewedRun.steps.size) {
+  if (!run.steps.size) {
     if (!empty) {
       empty = el("p", "empty-state");
       empty.id = "timeline-empty";
@@ -1332,7 +1468,7 @@ function renderStep(event) {
   const query = event.children?.map((child) => child.node_id).join(" · ") ||
     [event.tool_args?.paper_id, event.tool_args?.query].filter(Boolean).join(" · ");
   if (query) copy.append(el("span", "step-preview", query));
-  const running = event.type.endsWith("_started") && state.viewingActive;
+  const running = event.type.endsWith("_started") && (state.viewingActive || state.viewedRun.replaying);
   const metrics = running ? el("span", "step-running", label("exploring")) :
     el("span", "step-metrics", event.duration_ms == null ? "" :
       `↑${compactNumber(event.prompt_tokens)} ↓${compactNumber(event.completion_tokens)} · ${duration(event.duration_ms)}`);
@@ -1378,7 +1514,7 @@ function renderBranches() {
   for (const id of phases) {
     const event = findStep(id);
     const done = event?.type.endsWith("_finished");
-    const active = Boolean(event) && !done && state.viewingActive;
+    const active = Boolean(event) && !done && (state.viewingActive || state.viewedRun.replaying);
     pills.push({
       id, title: label(id), status: done ? id : active ? "exploring" : "queued",
       done, active, timing: event ? {
@@ -1421,11 +1557,12 @@ function renderBranches() {
 }
 
 function renderClock() {
-  const now = state.viewedRun.finishedAt ?? Date.now();
-  const tokens = state.viewedRun.report.het.metrics.total_tokens ?? [...state.viewedRun.steps.values()].reduce(
+  const run = state.viewedRun;
+  const now = run.replaying ? run.replayTime : (run.finishedAt ?? Date.now());
+  const tokens = run.report.het.metrics.total_tokens ?? [...run.steps.values()].reduce(
     (sum, event) => sum + event.prompt_tokens + event.completion_tokens, 0);
-  const elapsed = state.viewedRun.startedAt ? duration(Math.max(0, now - state.viewedRun.startedAt)) : "—";
-  $("#run-clock").textContent = state.viewedRun.mode === "showcase" ? "" :
+  const elapsed = run.startedAt ? duration(Math.max(0, now - run.startedAt)) : "—";
+  $("#run-clock").textContent = run.mode === "showcase" ? "" :
     `${compactNumber(tokens)} ${label("tokenUnit")} · ${elapsed}`;
   for (const timer of $$(".branch-time[data-started], .step-running [data-started]")) {
     timer.textContent = duration(Math.max(0, now - Number(timer.dataset.started)));
@@ -1502,6 +1639,7 @@ function applyTraceEvent(run, event) {
 }
 
 function renderLiveEvent(event) {
+  if (event.type === "node_created" || event.type === "node_split") renderHeaderCounts();
   if (event.type === "node_created" && state.viewedRun.groupedChildren.has(event.node_id)) return;
   const scroll = $("#workspace-scroll");
   const follow = state.tab === "survey" && $("#survey-section").hidden &&
@@ -1517,7 +1655,8 @@ function renderLiveEvent(event) {
   const color = flyColors[event.type];
   if (!color) return;
   const targets = event.type === "node_split" ? event.children.map((child) => child.node_id) : [event.node_id];
-  for (const nodeId of targets) liveFlights.add({ origin: row, nodeId, color });
+  const origin = event.type === "tool_finished" && event.papers.length ? $("#pool-count") : row;
+  for (const nodeId of targets) liveFlights.add({ origin, nodeId, color });
   requestFlyFrame();
 }
 
@@ -1598,7 +1737,8 @@ function renderPaperGrid() {
   $("#filtered-count").textContent = label("paperCount", { count: number(matches.length) });
   grid.replaceChildren();
   if (!matches.length) {
-    const key = state.viewedRun.papers.size ? "noMatchingPapers" : state.viewingActive ? "papersBefore" : "papersUnavailable";
+    const busy = state.viewingActive || state.viewedRun.replaying;
+    const key = state.viewedRun.papers.size ? "noMatchingPapers" : busy ? "papersBefore" : "papersUnavailable";
     grid.append(el("p", "empty-state", label(key)));
     return;
   }
@@ -1619,7 +1759,19 @@ function renderPaperGrid() {
   }
 }
 
+function renderHeaderCounts() {
+  const { graph, report } = state.viewedRun;
+  const nodeCount = Object.keys(graph?.nodes ?? {}).length;
+  const citationCount = (report?.het?.citations ?? []).length;
+  const counts = $("#result-counts");
+  counts.hidden = nodeCount === 0;
+  counts.textContent = nodeCount > 0 ? label("historyCounts", {
+    nodes: number(nodeCount), citations: number(citationCount),
+  }) : "";
+}
+
 function renderReportData(resetTree = false) {
+  renderHeaderCounts();
   renderSurvey();
   renderGraph(resetTree);
   renderInspector();
@@ -1628,12 +1780,14 @@ function renderReportData(resetTree = false) {
 }
 
 function renderWorkspace(resetTree = false) {
-  const { topic, mode, language, errorCode } = state.viewedRun;
+  const { topic, mode, language, errorCode, replaying } = state.viewedRun;
   $("#result-topic").textContent = topic;
   $("#result-topic").lang = language;
   $("#result-mode").textContent = modeLabel(mode);
-  $("#result-mode").className = `badge ${mode === "demo" ? "indigo" : "green"}`;
-  $("#rerun-showcase").hidden = mode !== "showcase";
+  $("#result-mode").className = `badge ${mode === "demo" || mode === "showcase" ? "indigo" : "green"}`;
+  $("#skip-replay").hidden = !replaying;
+  $("#replay-showcase").hidden = mode !== "showcase" || replaying;
+  $("#rerun-showcase").hidden = mode !== "showcase" || replaying;
   setMessage("#workspace-error", errorCode === "runStopped" ? null : errorCode, "error");
   renderBranches();
   renderExecutionStatus();
@@ -1695,6 +1849,9 @@ let trackUntil = 0;
 let interactiveFlight;
 
 function clearFlyLine() {
+  if (flyFrame) cancelAnimationFrame(flyFrame);
+  flyFrame = 0;
+  trackUntil = 0;
   state.hover = null;
   state.pinned = null;
   liveFlights.clear();
@@ -1994,6 +2151,7 @@ function renderDepthOptions() {
   const trigger = $("#depth-picker-btn");
   const menu = $("#depth-picker-menu");
   const depths = { 2: "standardDepth", 3: "deepDepth", 4: "ultraDepth" };
+  if (!Object.hasOwn(depths, depth.value)) depth.value = "3";
   setPickerValue(trigger, "depthLabel", label(depths[depth.value]));
   menu.replaceChildren(...Object.entries(depths).map(([value, key]) =>
     pickerOption(label(`${key}Title`), label(`${key}Description`), value === depth.value, () => {
@@ -2390,6 +2548,14 @@ function bindEvents() {
     }
   });
   $("#rerun-showcase").addEventListener("click", () => research(null, state.viewedRun.report));
+  $("#skip-replay").addEventListener("click", () => {
+    if (replayController) finishShowcaseReplay(replayController);
+  });
+  $("#replay-showcase").addEventListener("click", () => {
+    navigationVersion++;
+    playShowcase(state.viewedRun.report);
+    if (replayController) $("#skip-replay").focus({ preventScroll: true });
+  });
   $("#timeline-drawer").addEventListener("toggle", (event) => {
     if (state.viewedRun) state.viewedRun.timelineOpen = event.currentTarget.open;
     requestFlyFrame(true);
@@ -2480,6 +2646,7 @@ function bindEvents() {
 async function initialize() {
   bindEvents();
   localize();
+  bloomHeroTree();
   const version = state.ownerVersion;
   const tasks = [
     refreshCorpus(),

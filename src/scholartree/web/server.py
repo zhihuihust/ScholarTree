@@ -45,17 +45,29 @@ _COOKIE = "scholartree_session"
 _STREAM = "application/x-ndjson"
 _LOG = logging.getLogger(__name__)
 _PROVIDERS = {
-    "deepseek": {"base_url": "https://api.deepseek.com", "model": "deepseek-flash"},
+    "deepseek": {"base_url": "https://api.deepseek.com", "model": "deepseek-chat"},
     "openai": {"base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"},
-    "moonshot": {"base_url": "https://api.moonshot.cn/v1", "model": "kimi-k2.5"},
+    "anthropic": {"base_url": "https://api.anthropic.com/v1", "model": "claude-sonnet-4-5"},
+    "google": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-2.5-flash",
+    },
     "qwen": {
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "model": "qwen-plus",
     },
+    "zhipu": {"base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4-plus"},
+    "moonshot": {"base_url": "https://api.moonshot.cn/v1", "model": "kimi-k2.5"},
+    "minimax": {"base_url": "https://api.minimaxi.com/v1", "model": "MiniMax-M1"},
+    "doubao": {
+        "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+        "model": "doubao-1-5-pro-32k-250115",
+    },
     "siliconflow": {
         "base_url": "https://api.siliconflow.cn/v1",
-        "model": "deepseek-ai/DeepSeek-V4-Flash",
+        "model": "deepseek-ai/DeepSeek-V3",
     },
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "model": "openai/gpt-4.1-mini"},
     "custom": {"base_url": "", "model": ""},
 }
 _TOPICS = {
@@ -142,7 +154,7 @@ class ResearchRequest(BaseModel):
     mock: bool = False
     compare: bool = True
     mcp_mode: MCPMode = "in_process"
-    max_depth: int = Field(default=2, ge=1, le=4)
+    max_depth: int = Field(default=3, ge=1, le=4)
     profile_id: Trimmed | None = None
 
 
@@ -281,7 +293,7 @@ async def _run_research(
             stack.push_async_callback(llm.aclose)
             bus = MCPToolBus(mode=data.mcp_mode, index_dir=_local_index_dir())
         options = {"llm_client": llm, "tool_bus": bus, "language": data.language}
-        max_nodes, max_steps = {3: (20, 16), 4: (30, 22)}.get(data.max_depth, (12, 12))
+        max_nodes, max_steps = {3: (24, 18), 4: (30, 22)}.get(data.max_depth, (12, 12))
         report = await run_scholartree(
             data.topic,
             max_depth=data.max_depth,
@@ -531,6 +543,24 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     @app.get("/api/showcases/{showcase_id}")
     def showcase(showcase_id: str):
         return _showcases().get(showcase_id) or _error(404, "RUN_NOT_FOUND", "Showcase not found.")
+
+    @app.post("/api/showcases/{showcase_id}/history")
+    def record_showcase(showcase_id: str, owner: str = Depends(owner_key)):
+        run = _showcases().get(showcase_id)
+        if run is None:
+            return _error(404, "RUN_NOT_FOUND", "Showcase not found.")
+        run_id = f"showcase:{owner}:{showcase_id}"
+        storage.save_run(
+            owner,
+            {
+                **run,
+                "run_id": run_id,
+                "mode": "showcase",
+                "finished_at": run["created_at"],
+                "created_at": timestamp(),
+            },
+        )
+        return {"run_id": run_id}
 
     @app.get("/api/corpus")
     def corpus():

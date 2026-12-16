@@ -95,9 +95,10 @@ def test_real_sparse_and_dense_ranks_fuse_then_rerank(tmp_path):
 
     reranker = Mock()
     reranker.score.side_effect = lambda query, chunks: [
-        float(query in item.content) for item in chunks
+        1.0 if query in item.content else -1.0 for item in chunks
     ]
     engine = HybridRetriever(tmp_path, embedder=ControlledEmbedder(), reranker=reranker)
+    assert engine.default_min_score() is None
     assert (
         engine.index_chunks(
             [chunk("a", "needle"), chunk("b", "carrot"), chunk("c", "celery"), chunk("d", "potato")]
@@ -117,6 +118,47 @@ def test_real_sparse_and_dense_ranks_fuse_then_rerank(tmp_path):
     assert [hit.chunk_id for hit in hits] == ["c", "b"]
     assert (hits[1].bm25_rank, hits[1].dense_rank) == (None, 1)
     assert hits[1].rrf_score == pytest.approx(1 / 11)
+
+
+def test_lexical_search_filters_low_overlap_with_explicit_cutoff(tmp_path):
+    engine = HybridRetriever(tmp_path)
+    query = "agent memory retrieval benchmark"
+    engine.index_chunks(
+        [
+            chunk("relevant", "Agent memory"),
+            chunk("low-overlap", "LSTM memory for speech"),
+            chunk("unrelated", "Acoustic segmentation"),
+        ]
+    )
+
+    cutoff = engine.default_min_score()
+    assert cutoff == 0.5
+    (hit,) = engine.search(query, top_k=8, min_score=cutoff)
+    assert (hit.chunk_id, hit.rerank_score) == ("relevant", 0.5)
+    assert engine.search("weather forecasts", top_k=8, min_score=cutoff) == []
+    assert engine.search(query, min_score=0.75) == []
+    expected = ["relevant", "low-overlap", "unrelated"]
+    assert [hit.chunk_id for hit in engine.search(query, top_k=8)] == expected
+    for min_score in (0.0, None):
+        hits = engine.search(query, top_k=8, min_score=min_score)
+        assert [hit.chunk_id for hit in hits] == expected
+
+
+def test_bge_search_filters_negative_logits_with_explicit_cutoff(tmp_path, monkeypatch):
+    reranker = BGEReranker()
+    logits = {"positive": 1.2, "zero": 0.0, "negative": -0.1}
+    monkeypatch.setattr(
+        reranker, "score", lambda query, chunks: [logits[item.chunk_id] for item in chunks]
+    )
+    engine = HybridRetriever(tmp_path, reranker=reranker)
+    engine.index_chunks([chunk(chunk_id, chunk_id) for chunk_id in logits])
+
+    cutoff = engine.default_min_score()
+    assert cutoff == 0.0
+    hits = engine.search("agent memory", top_k=8, min_score=cutoff)
+    assert [(hit.chunk_id, hit.rerank_score) for hit in hits] == [("positive", 1.2), ("zero", 0.0)]
+    hits = engine.search("agent memory", top_k=8)
+    assert [hit.chunk_id for hit in hits] == ["positive", "zero", "negative"]
 
 
 def test_sample_index_reopens_updates_and_recovers_sparse_snapshot(tmp_path):

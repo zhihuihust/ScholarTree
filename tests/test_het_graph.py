@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -22,12 +23,18 @@ from scholartree.agent.het_controller import (
 )
 from scholartree.agent.llm_client import (
     JSON_OBJECT,
+    LLMResponse,
     OpenAICompatibleClient,
     ScriptedMockLLMClient,
     UsageTrackingClient,
 )
 from scholartree.agent.top_down_explorer import explore_frontier_step
-from scholartree.agent.traceable_writer import write_traceable_survey
+from scholartree.agent.traceable_writer import (
+    CitationEntry,
+    SurveyReport,
+    verify_citations,
+    write_traceable_survey,
+)
 from scholartree.config import Settings
 from scholartree.mcp_server.client import MCPToolBus
 from scholartree.models.het import EvidenceItem, HETTree
@@ -66,13 +73,21 @@ def leaf(**evidence):
 
 def test_messages_expose_only_isolated_branch_observations(bus):
     tree = HETTree.create_root("root")
+    controller = HETController(ScriptedMockLLMClient(), [], max_depth=3, max_nodes=24)
+    root_system, _ = controller.build_messages(tree, tree.root_id)
+    assert "Depth: 0/3. Branch scope: core. Tree nodes: 1/24" in root_system["content"]
+    assert "remaining budget: 23; active frontier siblings: 1" in root_system["content"]
     tree.nodes["N0"].summary_h = "parent compressed"
-    first, second = tree.split_node("N0", ["first", "second"])
+    first, second = tree.split_node("N0", ["first", "second"], scopes=["core", "focused"])
     first.summary_h = "sibling compressed"
     tree.record_observation(first.node_id, "tool", {}, "PRIVATE RAW SIBLING")
     tree.record_observation(second.node_id, "tool", {}, "OWN RAW")
-    controller = HETController(ScriptedMockLLMClient(), [])
-    _, user = controller.build_messages(tree, second.node_id)
+    system, user = controller.build_messages(tree, second.node_id)
+    assert "Depth: 1/3. Branch scope: focused. Tree nodes: 3/24" in system["content"]
+    assert "remaining budget: 21; active frontier siblings: 2" in system["content"]
+    assert "Allowed now: ToolCall, ConfirmLeaf, Abort." in system["content"]
+    assert controller.split_slots(tree, first) == 4
+    assert controller.split_slots(tree, second) == 0
     context = json.loads(user["content"])
     assert context == tree.get_isolated_context(second.node_id)
     assert context["parent_summary"] == "parent compressed"
@@ -239,6 +254,7 @@ async def test_sibling_that_loses_split_slots_searches_as_a_leaf(
                 "action_type": "SplitSubTopics",
                 "reasoning": "Expand.",
                 "sub_topics": [f"Area {index}" for index in range(child_count)],
+                "sub_topic_scopes": ["core", *(["focused"] * (child_count - 1))],
             }
         assert allowed == ["ToolCall", "ConfirmLeaf", "Abort"]
         if not node["local_observations"]:
@@ -252,6 +268,10 @@ async def test_sibling_that_loses_split_slots_searches_as_a_leaf(
     assert splitters == [first.node_id, second.node_id]
     assert len(tree.nodes) == max_nodes - slots_left
     assert first.status == "split"
+    assert [tree.nodes[key].branch_scope for key in first.children_ids] == [
+        "core",
+        *(["focused"] * (child_count - 1)),
+    ]
     assert second.status == "exploring" and second.tool_calls_count == 0
     assert all(event["node_id"] != second.node_id for event in events)
 
@@ -266,6 +286,34 @@ async def test_sibling_that_loses_split_slots_searches_as_a_leaf(
         "tool_finished",
         "node_confirmed",
     ]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_split_trims_scopes_with_topics(bus):
+    tree = HETTree.create_root("topic")
+    first, second = tree.split_node("N0", ["first", "second"])
+
+    def split(messages):
+        scope = (
+            "focused" if json.loads(messages[-1]["content"])["node_id"] == first.node_id else "core"
+        )
+        return {
+            "action_type": "SplitSubTopics",
+            "reasoning": "Explore.",
+            "sub_topics": ["One", "Two", "Three"],
+            "sub_topic_scopes": [scope, "focused", "core"],
+        }
+
+    controller = HETController(ScriptedMockLLMClient(split), [], max_nodes=8)
+    await explore_frontier_step(tree, controller, bus)
+    assert len(first.children_ids) == 3
+    assert [
+        (tree.nodes[key].sub_topic, tree.nodes[key].branch_scope) for key in second.children_ids
+    ] == [
+        ("One", "core"),
+        ("Two", "focused"),
+    ]
+    assert len(tree.nodes) == 8
 
 
 @pytest.mark.asyncio
@@ -419,6 +467,398 @@ async def test_postorder_deduplication_and_citation_cleanup(bus):
     assert refs[0].count(f"`chunk` (node `{left.node_id}`)") == 1
     assert f"`extra` (node `{right.node_id}`)" in refs[0]
     assert refs[1].startswith("- [2] Other — `other`")
+
+
+def test_verify_citations_renumbers_in_first_appearance_order():
+    citations = [
+        CitationEntry(
+            index=index,
+            evidence_id=f"evidence-{index}",
+            paper_id=f"paper-{index}",
+            paper_title=f"Paper {index}",
+            year=None,
+            source_chunk_id=f"chunk-{index}",
+            source_quote=f"Quote {index}",
+            node_id=f"N0.{index}",
+            node_path=["N0", f"N0.{index}"],
+        )
+        for index in (1, 2, 3)
+    ]
+    first, uncited, third = citations
+    markdown, metrics = verify_citations(
+        "First claim [3]. Second claim [1]. Follow-up [3]. Unsupported [99].", citations
+    )
+    body, references = markdown.split("\n\n## References\n\n")
+    assert re.findall(r"\[([0-9]+)\]", body) == ["1", "2", "1"]
+    assert metrics["valid_citation_rate"] == metrics["citation_coverage"] == 0.75
+    assert citations == [
+        third.model_copy(update={"index": 1}),
+        first.model_copy(update={"index": 2}),
+        uncited.model_copy(update={"index": 3}),
+    ]
+    assert references.splitlines() == [
+        "- [1] Paper 3 — `paper-3`, chunk `chunk-3` (node `N0.3`).",
+        "- [2] Paper 1 — `paper-1`, chunk `chunk-1` (node `N0.1`).",
+        "- [3] Paper 2 — `paper-2`, chunk `chunk-2` (node `N0.2`).",
+    ]
+    report = SurveyReport(
+        topic="Test",
+        markdown=markdown,
+        citations=citations,
+        reconciled_tables={},
+        metrics=metrics,
+        tree={},
+        traceability_links={str(entry.index): entry for entry in citations},
+    )
+    assert report.traceability_links["1"].paper_id == third.paper_id
+    assert report.traceability_links["2"].paper_id == first.paper_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("language", "topic", "abstract", "references", "generic_heading"),
+    [
+        (
+            "en",
+            "How do sparse and dense retrieval methods compare?",
+            "Abstract",
+            "References",
+            "Core Research Directions and Methodologies",
+        ),
+        ("zh", "稀疏检索和稠密检索方法有何差异？", "摘要", "参考文献", "核心研究方向与方法剖析"),
+    ],
+)
+async def test_writer_maps_sections_to_tree_depth(
+    language, topic, abstract, references, generic_heading
+):
+    tree = HETTree.create_root(topic)
+    sparse, dense = tree.split_node(tree.root_id, ["Sparse retrieval", "Dense retrieval"])
+    lexical, learned = tree.split_node(sparse.node_id, ["Lexical matching", "Learned sparsity"])
+    expansion, weighting = tree.split_node(learned.node_id, ["Term expansion", "Term weighting"])
+    for leaf_node in (dense, lexical, expansion, weighting):
+        tree.confirm_leaf(leaf_node.node_id, "Findings.", [])
+
+    def write(messages):
+        prompt = messages[0]["content"]
+        assert "publication-style" in prompt and f"## {abstract}" in prompt
+        assert "exact research question (topic) as the H1" in prompt
+        assert "topic-specific outline from the HET tree in sections" in prompt
+        assert "depth-1 technical themes distinct numbered `##`" in prompt
+        assert "depth-2 sub-branches to numbered `###`" in prompt
+        assert "`#### 2.1.1 ...`" in prompt
+        assert "depth-3 branches when evidence_count and paper_count warrant" in prompt
+        assert f"## 2. {generic_heading}" not in prompt
+        _, _, payload = messages[-1]["content"].partition("\n")
+        context = json.loads(payload)
+        assert context["topic"] == topic and context["language"] == language
+        assert {
+            row["node_id"]: (row["depth"], row["parent_id"]) for row in context["sections"]
+        } == {
+            tree.root_id: (0, None),
+            sparse.node_id: (1, tree.root_id),
+            dense.node_id: (1, tree.root_id),
+            lexical.node_id: (2, sparse.node_id),
+            learned.node_id: (2, sparse.node_id),
+            expansion.node_id: (3, learned.node_id),
+            weighting.node_id: (3, learned.node_id),
+        }
+        return f"# {topic}\n\n## {abstract}"
+
+    report, _ = await write_traceable_survey(
+        tree, {}, ScriptedMockLLMClient(write), language=language, history=[]
+    )
+    assert report.markdown.rstrip() == f"# {topic}\n\n## {abstract}\n\n## {references}"
+
+
+@pytest.fixture
+def section_tree():
+    tree = HETTree.create_root("Retrieval methods")
+    sparse, dense = tree.split_node(tree.root_id, ["Sparse", "Dense"])
+    lexical, learned = tree.split_node(sparse.node_id, ["Lexical", "Learned"])
+    expansion, weighting = tree.split_node(learned.node_id, ["Expansion", "Weighting"])
+    shared = EvidenceItem(
+        paper_id="shared",
+        paper_title="Shared paper",
+        source_chunk_id="shared-chunk",
+        source_quote="Shared quote",
+        claim="Shared claim",
+    )
+    quantitative = EvidenceItem(
+        paper_id="sparse",
+        paper_title="Sparse paper",
+        source_chunk_id="sparse-metric",
+        source_quote="Sparse result",
+        claim="Sparse result",
+        metric_table={"benchmark": "Evaluation", "method": "Sparse", "accuracy": 95},
+    )
+    dense_item = EvidenceItem(
+        paper_id="dense",
+        paper_title="Dense paper",
+        source_chunk_id="dense-chunk",
+        source_quote="Dense branch quote",
+        claim="Dense result",
+    )
+    tree.confirm_leaf(lexical.node_id, "Lexical results", [shared])
+    tree.confirm_leaf(expansion.node_id, "Expansion results", [quantitative])
+    tree.confirm_leaf(
+        weighting.node_id,
+        "Weighting results",
+        [
+            quantitative.model_copy(update={"claim": "Repeated discussion", "metric_table": {}}),
+            quantitative.model_copy(
+                update={"claim": "Additional metric", "source_chunk_id": "metric-2"}
+            ),
+        ],
+    )
+    tree.confirm_leaf(dense.node_id, "Dense results", [dense_item, shared])
+    tables = {
+        "tables": [
+            {
+                "benchmark": "Evaluation",
+                "rows": [
+                    {"paper_id": "sparse", "method": "Sparse", "accuracy": 95},
+                    {"paper_id": "dense", "method": "Dense", "accuracy": 97},
+                ],
+            }
+        ],
+        "conflicts": [{"paper_id": "dense", "differences": {"accuracy": [97, 98]}}],
+    }
+    return tree, tables
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stream", "language", "abstract", "references"),
+    [
+        (True, "en", "Abstract", "References"),
+        (False, "zh", "摘要", "参考文献"),
+    ],
+)
+async def test_tree_writer_scopes_evidence_and_streams_sections_in_order(
+    section_tree, stream, language, abstract, references
+):
+    tree, tables = section_tree
+    plan = {
+        "sections": [
+            {"kind": "intro", "heading": "1. Retrieval taxonomy", "node_ids": ["N0"]},
+            {
+                "kind": "theme",
+                "heading": "## 2. Sparse",
+                "node_ids": ["N0.1", "missing", 7],
+                "subheadings": ["### 2.1 Expansion", "#### 2.1.1 Weighting", "## Invalid"],
+            },
+            {"kind": "theme", "heading": "### 3. Dense", "node_ids": ["N0.2"]},
+            {"kind": "synthesis", "heading": "## 4. Evaluation", "node_ids": ["N0"]},
+            {"kind": "limitations", "heading": "## 5. Gaps", "node_ids": ["N0"]},
+            {"kind": "abstract", "heading": "Wrong abstract title", "node_ids": ["N0"]},
+            {"kind": "synthesis", "heading": references, "node_ids": ["N0"]},
+        ]
+    }
+    headings = [
+        f"## {abstract}",
+        "## 1. Retrieval taxonomy",
+        "## 2. Sparse",
+        "## 3. Dense",
+        "## 4. Evaluation",
+        "## 5. Gaps",
+    ]
+    budgets = (
+        [
+            ("200–320",),
+            ("350–550",),
+            ("700–1,400", "220–400", "150–250"),
+            ("500–900",),
+            ("350–600",),
+        ]
+        if language == "zh"
+        else [
+            ("140–220",),
+            ("220–380",),
+            ("450–900", "140–260", "100–170"),
+            ("350–600",),
+            ("220–400",),
+        ]
+    )
+    ranges_by_kind = dict(zip(("abstract", "intro", "theme", "synthesis", "limitations"), budgets))
+    calls, events, finished = [], [], []
+
+    def response(content):
+        return LLMResponse(
+            content=content, prompt_tokens=11, completion_tokens=7, total_tokens=18, model="test"
+        )
+
+    def write(messages):
+        context = json.loads(messages[-1]["content"])
+        spec = context["section"]
+        idx = len(finished)
+        heading = headings[idx]
+        prompt = messages[0]["content"]
+        assert prompt.startswith("Traceable survey writer.")
+        assert heading in prompt
+        assert "Stay strictly within the section length budget" in prompt
+        assert context["length_budget"] in prompt
+        assert all(budget in context["length_budget"] for budget in ranges_by_kind[spec["kind"]])
+        assert spec["heading"] == heading
+        assert context["previous_sections_digest"] == [
+            f"{prev}: {body}" for prev, body in zip(headings, finished)
+        ]
+        registry = context.get("evidence_registry")
+        if spec["kind"] == "abstract":
+            assert "exactly one concise academic paragraph" in prompt
+            assert "Omit individual papers and citation brackets" in prompt
+            assert "Cite substantive claims" not in prompt
+            assert {"evidence_registry", "reconciled_tables", "conflicts"}.isdisjoint(context)
+            assert {entry["node_id"] for entry in context["sections"]} == {"N0", "N0.1", "N0.2"}
+            assert "Dense results" in messages[-1]["content"]
+            assert "source_quote" not in messages[-1]["content"]
+            text = "The literature compares sparse and dense retrieval."
+        elif heading == "## 2. Sparse":
+            assert spec["node_ids"] == ["N0.1", "N0.1.1", "N0.1.2", "N0.1.2.1", "N0.1.2.2"]
+            assert spec["subheadings"] == ["### 2.1 Expansion", "#### 2.1.1 Weighting"]
+            assert {entry["node_id"] for entry in context["sections"]} == set(spec["node_ids"])
+            assert {entry["node_id"] for entry in registry} == {"N0.1.1", "N0.1.2.1", "N0.1.2.2"}
+            assert {entry["paper_id"] for entry in registry} == {"shared", "sparse"}
+            assert "Dense branch quote" not in messages[-1]["content"]
+            assert context["reconciled_tables"][0]["rows"] == tables["tables"][0]["rows"][:1]
+            assert not context["conflicts"]
+            text = "### 2.1 Expansion\n\nSparse evidence [2]."
+        elif heading == "## 3. Dense":
+            assert [
+                (entry["paper_id"], entry["index"], entry["node_id"]) for entry in registry
+            ] == [
+                ("dense", 3, "N0.2"),
+                ("shared", 1, "N0.2"),
+            ]
+            text = "Dense evidence [3] and shared evidence [1]."
+        elif spec["kind"] == "synthesis":
+            assert context["reconciled_tables"] == tables["tables"]
+            assert context["conflicts"] == tables["conflicts"]
+            assert [entry["source_chunk_id"] for entry in registry] == [
+                "shared-chunk",
+                "sparse-metric",
+                "metric-2",
+                "dense-chunk",
+            ]
+            text = "The protocols differ [2][3]."
+        else:
+            assert [entry["index"] for entry in registry] == [1, 2, 3]
+            assert all(entry["depth"] <= 2 for entry in context["sections"])
+            assert context["conflicts"] == tables["conflicts"]
+            text = "Dense retrieval [3] and shared evidence [1] motivate this taxonomy."
+        finished.append(" ".join(text.split()))
+        # A provider can split H1 and references headings across arbitrary deltas.
+        return response(
+            f"\n# Repeated title\n\n{heading}\n\n{text}\n\n## {references}\nBogus [99]\n"
+        )
+
+    class Client:
+        async def acomplete(self, messages, *, response_format=None):
+            calls.append("complete")
+            if len(calls) == 1:
+                assert response_format == JSON_OBJECT
+                prompt = messages[0]["content"]
+                assert "Aim for 6–7 main sections with 2–3 themes" in prompt
+                assert "a depth-3 branch has substantial distinct evidence" in prompt
+                payload = json.loads(messages[-1]["content"])
+                assert set(payload) == {"topic", "language", "sections", "benchmark_names"}
+                assert payload["benchmark_names"] == ["Evaluation"]
+                assert payload["language"] == language
+                assert {item["node_id"] for item in payload["sections"]} == tree.nodes.keys()
+                assert "Dense branch quote" not in messages[-1]["content"]
+                return response(json.dumps(plan))
+            assert not stream and response_format is None
+            return write(messages)
+
+        async def astream_complete(self, messages, *, on_delta):
+            assert stream
+            calls.append("stream")
+            answer = write(messages)
+            before = len(events)
+            for char in answer.content:
+                on_delta(char)
+            assert len(events) > before
+            return answer
+
+    report, tokens = await write_traceable_survey(
+        tree, tables, Client(), language=language, on_event=events.append, stream=stream
+    )
+    assert calls == ["complete"] + ["stream" if stream else "complete"] * len(headings)
+    draft, refs = report.markdown.split(f"\n\n## {references}\n\n")
+    assert draft.startswith(f"# {tree.topic}\n\n## {abstract}\n\n")
+    assert [line for line in draft.splitlines() if line.startswith("## ")] == headings
+    assert "Bogus" not in report.markdown and "Repeated title" not in report.markdown
+    assert re.findall(r"\[([0-9]+)\]", draft) == ["1", "2", "3", "1", "2", "3", "1", "1", "2"]
+    chunk, node, sep, end = (
+        ("切片", "节点", "，", "。") if language == "zh" else ("chunk", "node", ", ", ".")
+    )
+    location = sep + chunk
+    assert refs.splitlines() == [
+        f"- [1] Dense paper — `dense`{location} `dense-chunk` ({node} `N0.2`){end}",
+        f"- [2] Shared paper — `shared`{location} `shared-chunk` ({node} `N0.1.1`){end}",
+        f"- [3] Sparse paper — `sparse`{location} `sparse-metric` ({node} `N0.1.2.1`)"
+        f"{location} `sparse-metric` ({node} `N0.1.2.2`)"
+        f"{location} `metric-2` ({node} `N0.1.2.2`){end}",
+    ]
+    assert [(entry.index, entry.paper_id) for entry in report.citations] == [
+        (1, "dense"),
+        (2, "shared"),
+        (3, "sparse"),
+    ]
+    assert report.traceability_links == {str(entry.index): entry for entry in report.citations}
+    assert report.traceability_links["1"].source_quote == "Dense branch quote"
+    assert report.traceability_links["1"].node_id == "N0.2"
+    assert report.metrics["citation_coverage"] == pytest.approx(5 / 6)
+    assert report.metrics["valid_citation_rate"] == 1.0
+    chunks = [event for event in events if event["type"] == "writer_chunk"]
+    if stream:
+        assert chunks[0]["delta"] == f"# {tree.topic}\n\n"
+        assert all(event["node_id"] == tree.root_id for event in chunks)
+        streamed = "".join(event["delta"] for event in chunks)
+        streamed_markers = re.findall(r"\[([0-9]+)\]", streamed)
+        assert streamed_markers == ["3", "1", "2", "3", "1", "2", "3", "3", "1"]
+        assert re.sub(r"\[[0-9]+\]", "", streamed) == re.sub(r"\[[0-9]+\]", "", draft)
+    else:
+        assert not chunks
+    assert events[-1]["type"] == "writer_finished"
+    assert events[-1]["prompt_tokens"] == 11 * len(calls)
+    assert events[-1]["completion_tokens"] == 7 * len(calls)
+    assert events[-1]["citation_count"] == report.metrics["citation_count"]
+    assert tokens == 18 * len(calls)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outline", ["{broken", '{"sections":[{"heading":"A","kind":"theme"}]}'])
+async def test_invalid_outline_falls_back_to_single_stream_and_counts_usage(section_tree, outline):
+    tree, tables = section_tree
+    events = []
+    plan = LLMResponse(
+        content=outline, prompt_tokens=13, completion_tokens=5, total_tokens=18, model="test"
+    )
+    draft = LLMResponse(
+        content="# Survey\n\n## Abstract\n\nRetrieval evidence [1].",
+        prompt_tokens=21,
+        completion_tokens=9,
+        total_tokens=30,
+        model="test",
+    )
+
+    async def stream(messages, *, on_delta):
+        assert "publication-style academic review" in messages[0]["content"]
+        on_delta(draft.content)
+        return draft
+
+    client = SimpleNamespace(
+        acomplete=AsyncMock(return_value=plan), astream_complete=AsyncMock(side_effect=stream)
+    )
+    report, tokens = await write_traceable_survey(tree, tables, client, on_event=events.append)
+    assert client.acomplete.await_args.kwargs == {"response_format": JSON_OBJECT}
+    assert client.acomplete.await_count == client.astream_complete.await_count == 1
+    assert [event["delta"] for event in events if event["type"] == "writer_chunk"] == [
+        draft.content
+    ]
+    assert report.markdown.startswith(draft.content)
+    assert tokens == 48
+    assert events[-1]["prompt_tokens"] == 34 and events[-1]["completion_tokens"] == 14
 
 
 @pytest.mark.asyncio
@@ -744,18 +1184,29 @@ async def test_open_domain_holter_research_is_citable_and_tracks_all_retrievals(
             return "Holter monitoring evidence spans signal processing and detection."
         if system.startswith("Traceable survey writer"):
             return "# 动态心电图\n\n动态心电图可记录间歇性异常 [1]。检测效果需按信号质量评估 [2]。"
-        assert "choosing max_results adaptively (6–8 for narrow sub-questions, 10–15" in system
+        assert "4–7 for focused leaf sub-questions, 8–12 for broad overview branches" in system
         node = json.loads(messages[-1]["content"])
         if node["node_id"] == "N0":
             assert "Let the topic and evidence determine how many children to open" in system
+            assert "Prefer 2–3 children on core branches" not in system
+            assert "include sub_topic_scopes in the same order and length" in system
+            assert "Use 2 children for binary contrasts, orthogonal trade-offs" in system
+            assert "Use 3 or 4 children only" in system
+            assert "leaves, even when their siblings merit further splitting" in system
+            assert "Reserve depth-3 drill-downs for the richest core mechanisms" in system
             return {
                 "action_type": "SplitSubTopics",
                 "reasoning": "Explore two technical areas.",
                 "sub_topics": ["长时程信号去噪", "心律失常检测"],
                 "summary_h": "信号预处理与心律失常检测。",
             }
-        assert "combining search_arxiv_metadata" in system
-        assert "hybrid_search_fulltext" in system and "fetch_arxiv_fulltext" in system
+        assert "run a targeted literature lookup before deciding to split" in system
+        assert "across active frontier siblings justifies it" in system
+        assert "Avoid running search_arxiv_metadata twice in a row" in system
+        assert "inspect 1–2 standout papers with fetch_arxiv_fulltext" in system
+        assert "hybrid_search_fulltext when the topic may overlap" in system
+        assert "immediately pivot to fetch_arxiv_fulltext" in system
+        assert "use get_citation_graph to trace" in system
         assert node["parent_summary"] == "信号预处理与心律失常检测。"
         denoising = node["node_id"] == "N0.1"
         if not node["local_observations"]:

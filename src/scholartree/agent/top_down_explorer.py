@@ -100,7 +100,11 @@ async def explore_frontier_step(
                 if remaining < 2:
                     # A sibling filled the tree. Revisit this node with leaf actions.
                     continue
-                children = tree.split_node(node_id, action.sub_topics[:remaining])
+                children = tree.split_node(
+                    node_id,
+                    action.sub_topics[:remaining],
+                    scopes=action.sub_topic_scopes[:remaining] if action.sub_topic_scopes else None,
+                )
                 node.summary_h = action.summary_h or ""
                 emit(
                     on_event,

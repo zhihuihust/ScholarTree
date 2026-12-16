@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f7f9">
   <title>ScholarTree</title>
-  <link rel="icon" href="/static/favicon.svg?v=20261216a" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/styles.css?v=20261216a">
-  <script type="module" src="/static/app.js?v=20261216a"></script>
+  <link rel="icon" href="/static/favicon.svg?v=20261216j" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css?v=20261216j">
+  <script type="module" src="/static/app.js?v=20261216j"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to research</a>
@@ -34,15 +34,13 @@
           data-title="newResearch" aria-label="New Research">
           <span data-icon="plus"></span><span class="new-research-label" data-i18n="newResearch">New Research</span>
         </button>
-        <h2 class="side-heading"><span data-icon="history"></span>
-          <span data-i18n="history">Research History</span></h2>
-        <div id="history" class="history-list" role="region" data-label="history" aria-label="Research History">
+        <h2 class="side-heading" data-i18n="history">Recent</h2>
+        <div id="history" class="history-list" role="region" data-label="history" aria-label="Recent">
           <div id="running-job" class="history-item running-job" hidden>
             <button id="open-running-job" class="history-open" type="button">
+              <span class="history-icon" data-icon="document" aria-hidden="true"></span>
+              <span class="running-dot" aria-hidden="true"></span>
               <span id="running-topic" class="history-title"></span>
-              <span class="history-icon" data-icon="document"></span>
-              <span class="history-badges"><span class="running-dot" aria-hidden="true"></span>
-                <span id="running-count" class="badge"></span></span>
             </button>
             <button id="stop-running-job" class="stop-run" type="button" data-i18n="stopRun">Stop</button>
           </div>
@@ -51,16 +49,18 @@
         <div class="sidebar-divider" aria-hidden="true"></div>
         <section class="corpus-card" aria-labelledby="corpus-title">
           <h2 id="corpus-title"><span data-icon="network"></span>
-            <span data-i18n="literatureNetwork">Literature data network</span></h2>
+            <span data-i18n="literatureNetwork">Literature Network</span></h2>
           <div id="corpus-status"></div>
         </section>
       </div>
       <footer class="sidebar-footer">
-        <div id="language-switch" class="language-switch" role="group" data-label="language" aria-label="Language">
-          <button type="button" data-lang="zh" lang="zh">中文</button>
-          <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+        <div class="footer-language">
+          <div id="language-switch" class="language-switch" role="group" data-label="language" aria-label="Language">
+            <button type="button" data-lang="zh" lang="zh">中文</button>
+            <button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          </div>
+          <button id="rail-language" class="icon-button rail-language" type="button" inert></button>
         </div>
-        <button id="rail-language" class="icon-button rail-language" type="button"></button>
         <button id="open-settings" class="sidebar-action" type="button" data-label="apiSettings">
           <span data-icon="settings"></span><span class="footer-label" data-i18n="apiSettings">API Settings</span>
           <i class="status-dot" id="api-status" aria-hidden="true"></i>
@@ -87,9 +87,8 @@
         <div class="home-inner">
           <div class="hero">
             <div class="hero-mark" aria-hidden="true"><span data-icon="tree"></span></div>
-            <h1 data-i18n="hero">Research you can trace.</h1>
-            <p data-i18n="heroDescription">Turn a question into an academic survey with hybrid retrieval,
-              a hierarchical evidence tree, and a source for every traceable citation.</p>
+            <h1 data-i18n="hero">Hierarchical deep research, grounded to the source.</h1>
+            <p data-i18n="heroDescription">Autonomously branch across full-text papers and benchmark tables to synthesize verifiable reviews.</p>
           </div>
           <form id="research-form" class="search-card">
             <label class="sr-only" for="topic" data-i18n="topicLabel">Research question</label>
@@ -104,10 +103,10 @@
                 <div id="model-picker-menu" class="picker-menu" role="menu" popover data-label="model"></div>
                 <button id="depth-picker-btn" class="picker-trigger" type="button" popovertarget="depth-picker-menu"
                   aria-haspopup="menu" aria-controls="depth-picker-menu" aria-expanded="false">
-                  <span class="picker-value">Standard 2L</span><span data-icon="chevron"></span>
+                  <span class="picker-value">Deep 3L</span><span data-icon="chevron"></span>
                 </button>
                 <div id="depth-picker-menu" class="picker-menu" role="menu" popover data-label="depthLabel"></div>
-                <input id="research-depth" name="max_depth" type="hidden" value="2">
+                <input id="research-depth" name="max_depth" type="hidden" value="3">
                 <label class="compare-toggle" data-title="compareHint">
                   <input id="compare" name="compare" type="checkbox">
                   <span data-i18n="compare">Flat Ablation</span>
@@ -120,7 +119,7 @@
           </form>
           <p id="research-error" class="form-message error" role="alert" hidden></p>
           <section id="recommendations" class="recommendations" aria-labelledby="recommended-title">
-            <h2 id="recommended-title" data-i18n="recommended">Featured Showcases</h2>
+            <h2 id="recommended-title" data-i18n="recommended">Research Examples</h2>
             <div id="showcase-list" class="preset-grid"></div>
           </section>
         </div>
@@ -132,8 +131,13 @@
             <div class="workspace-breadcrumb">
               <span data-i18n="researchRun">Research run</span>
               <span id="result-mode" class="badge"></span>
+              <span id="result-counts" class="badge" hidden></span>
               <button id="rerun-showcase" class="secondary rerun-showcase" type="button"
                 data-i18n="rerunShowcase" hidden>Re-run with selected model</button>
+              <button id="skip-replay" class="secondary rerun-showcase" type="button"
+                data-i18n="skipReplay" hidden>Skip replay</button>
+              <button id="replay-showcase" class="secondary rerun-showcase" type="button"
+                data-i18n="replayShowcase" hidden>Replay process</button>
               <button id="stop-run" class="stop-run" type="button" data-i18n="stopRun" hidden>Stop</button>
               <button id="open-inspector" type="button" class="secondary mobile-tree-button">
                 <span data-icon="tree"></span><span data-i18n="evidenceTree">Evidence tree</span>
@@ -233,10 +237,9 @@
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form id="settings-form">
       <div class="dialog-header">
-        <div class="dialog-icon" data-icon="settings"></div>
+        <h2 id="settings-title" data-i18n="apiSettings">API Settings</h2>
         <button type="button" class="icon-button" data-close data-icon="close" data-label="close"></button>
       </div>
-      <h2 id="settings-title" data-i18n="apiSettings">API Settings</h2>
       <p class="dialog-help" data-i18n="settingsHelp">Connect a provider to run live research.</p>
       <p id="settings-required" class="form-message notice" data-i18n="API_KEY_REQUIRED" hidden></p>
       <label for="profile-picker" data-i18n="savedModels">Saved model profiles</label>
@@ -278,10 +281,9 @@
   <dialog id="auth-dialog" aria-labelledby="auth-title">
     <form id="auth-form">
       <div class="dialog-header">
-        <div class="dialog-icon" data-icon="user"></div>
+        <h2 id="auth-title" data-i18n="signIn">Sign In</h2>
         <button type="button" class="icon-button" data-close data-icon="close" data-label="close"></button>
       </div>
-      <h2 id="auth-title" data-i18n="signIn">Sign In</h2>
       <p class="dialog-help" data-i18n="authHelp">Keep your research history and API settings with your account.</p>
       <div class="auth-switch" role="group" data-label="accountAction">
         <button type="button" data-auth="login" aria-pressed="true" data-i18n="signIn">Sign In</button>

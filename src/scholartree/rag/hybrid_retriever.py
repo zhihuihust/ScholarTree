@@ -310,9 +310,22 @@ class HybridRetriever:
             self._set_sparse_index(updated)
         return len(incoming)
 
+    def default_min_score(self) -> float | None:
+        if isinstance(self.reranker, LexicalReranker):
+            return 0.5
+        if isinstance(self.reranker, BGEReranker):
+            return 0.0
+        return None
+
     def search(
-        self, query: str, top_k: int = 5, candidate_k: int = 20, rrf_k: int = 60
+        self,
+        query: str,
+        top_k: int = 5,
+        candidate_k: int = 20,
+        rrf_k: int = 60,
+        min_score: float | None = None,
     ) -> list[SearchResult]:
+        """Return up to top_k hits, applying a relevance cutoff when min_score is supplied."""
         if min(top_k, candidate_k, rrf_k) < 0:
             raise ValueError("top_k, candidate_k, and rrf_k must be non-negative")
         query_tokens = _tokens(query)
@@ -351,6 +364,8 @@ class HybridRetriever:
             zip(candidates, rerank_scores, strict=True),
             key=lambda item: (-item[1], -fusion[item[0].chunk_id], item[0].chunk_id),
         )
+        if min_score is not None:
+            reranked = [(chunk, score) for chunk, score in reranked if score >= min_score]
         return [
             SearchResult(
                 **chunk.model_dump(),

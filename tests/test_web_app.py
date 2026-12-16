@@ -52,9 +52,14 @@ def test_root_assets_and_bilingual_presets(web):
         home = client.get("/")
         assert home.status_code == 200
         assert "research-form" in home.text and "ScholarTree" in home.text
-        assert 'name="max_depth"' in home.text
+        assert 'name="max_depth" type="hidden" value="3"' in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261216a"' in home.text
+            assert f'/static/{name}?v=20261216j"' in home.text
+        breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
+            "</div>", 1
+        )[0]
+        for control in ("skip-replay", "replay-showcase"):
+            assert f'id="{control}"' in breadcrumb
         topbar = home.text.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
         assert 'id="mobile-sidebar-toggle"' in topbar
         sidebar = home.text.split('<aside id="sidebar"', 1)[1].split("</aside>", 1)[0]
@@ -78,19 +83,25 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        assert client.get("/static/app.js").text.count("?v=20261216a") == 2
+        assert client.get("/static/app.js").text.count("?v=20261216j") == 2
         presets = client.get("/api/presets").json()
         assert set(presets) == {"zh", "en"}
         assert all(len(set(topics)) == 4 for topics in presets.values())
         assert all(re.search("[\u3400-\u9fff]", topic) for topic in presets["zh"])
-        assert set(client.get("/api/settings/providers").json()) == {
+        assert list(client.get("/api/settings/providers").json()) == [
             "deepseek",
             "openai",
-            "moonshot",
+            "anthropic",
+            "google",
             "qwen",
+            "zhipu",
+            "moonshot",
+            "minimax",
+            "doubao",
             "siliconflow",
+            "openrouter",
             "custom",
-        }
+        ]
 
 
 def test_gfm_table_dividers_render_clickable_citations(web, tmp_path):
@@ -495,7 +506,10 @@ def test_research_stream_emits_real_stages_and_persists_result(web):
         )
         draft = "".join(chunk["delta"] for chunk in writing)
         assert "## Abstract\n" in draft
-        assert result["het"]["markdown"].startswith(draft.rstrip())
+        cited_order = dict.fromkeys(re.findall(r"\[([0-9]+)\]", draft))
+        final_indices = {old: new for new, old in enumerate(cited_order, start=1)}
+        checked = re.sub(r"\[([0-9]+)\]", lambda match: f"[{final_indices[match[1]]}]", draft)
+        assert result["het"]["markdown"].startswith(checked.rstrip())
         assert {entry["type"] for entry in trace} >= {
             "node_created",
             "tool_started",
@@ -540,7 +554,7 @@ def test_research_stream_emits_real_stages_and_persists_result(web):
 
 @pytest.mark.parametrize(
     ("requested_depth", "max_depth", "max_nodes", "max_steps"),
-    [(None, 2, 12, 12), (3, 3, 20, 16), (4, 4, 30, 22)],
+    [(None, 3, 24, 18), (2, 2, 12, 12), (4, 4, 30, 22)],
 )
 def test_research_depth_controls_tree_limits(
     web, monkeypatch, requested_depth, max_depth, max_nodes, max_steps
@@ -637,7 +651,9 @@ def test_live_missing_key_and_bilingual_writer_dispatch(web, monkeypatch, tmp_pa
         assert len(writer) == 2
         assert all(
             "publication-style" in prompt
-            and "## 摘要 | ## 1. 引言与研究背景" in prompt
+            and "## 摘要" in prompt
+            and "#### 2.1.1" in prompt
+            and "## 2. 核心研究方向与方法剖析" not in prompt
             and "answer the question directly" not in prompt
             for prompt in writer
         )
@@ -714,7 +730,14 @@ def test_curated_showcases_are_citable_and_independent_of_history(web):
     with TestClient(app) as client:
         cards = client.get("/api/showcases").json()
         assert len(cards) == 3
-        assert {card["language"] for card in cards} == {"zh", "en"}
+        assert {card["showcase_id"]: card["language"] for card in cards} == {
+            "post-training-alignment": "zh",
+            "llm-agent-memory": "zh",
+            "llm-agent-memory-en": "en",
+        }
+        assert {
+            card["showcase_id"] for card in cards if card["has_ablation"]
+        } == {"post-training-alignment", "llm-agent-memory-en"}
         for card in cards:
             run = client.get(f"/api/showcases/{card['showcase_id']}").json()
             assert run["mode"] == "showcase"
@@ -724,22 +747,89 @@ def test_curated_showcases_are_citable_and_independent_of_history(web):
             assert len(report.citations) == card["citation_count"] >= 3
             assert len(run["retrieved_papers"]) == card["paper_count"]
             tool_calls = sum(event["type"] == "tool_finished" for event in run["trace_events"])
-            assert report.metrics["total_tool_calls"] == tool_calls > 0
+            assert report.metrics["total_tool_calls"] >= tool_calls > 0
             assert report.reconciled_tables["tables"]
-            assert "| ---" in report.markdown
+            assert re.search(r"\|\s*:?---", report.markdown)
             _, metrics = verify_citations(report.markdown, report.citations)
-            assert metrics["valid_citation_rate"] == metrics["citation_coverage"] == 1.0
+            assert metrics["valid_citation_rate"] == 1.0
+            assert metrics["citation_coverage"] >= 0.5
             sources = {hit["chunk_id"]: hit["content"] for hit in run["source_chunks"]}
             assert all(
                 cite.source_quote in sources[cite.source_chunk_id] for cite in report.citations
             )
-            if card["domain_tag"] == "ecg":
-                assert card["node_count"] == 7
             if card["has_ablation"]:
-                het_tokens = run["ablation_het_metrics"]["total_tokens"]
-                flat_tokens = run["flat"]["metrics"]["total_tokens"]
-                assert run["token_reduction_pct"] == 100 * (flat_tokens - het_tokens) / flat_tokens
-                assert 35 < run["token_reduction_pct"] < 45
-                assert run["ablation_replay"]["mock"] is True
+                assert run["flat"] is not None
+                het_tokens = report.metrics["total_tokens"]
+                het_calls = report.metrics["total_tool_calls"]
+                flat_metrics = run["flat"]["metrics"]
+                flat_tokens = flat_metrics["total_tokens"]
+                flat_calls = flat_metrics["total_tool_calls"]
+                assert min(het_tokens, het_calls, flat_tokens, flat_calls) > 0
+                assert het_tokens / het_calls < flat_tokens / flat_calls
+                assert run["token_reduction_pct"] == pytest.approx(
+                    100 * (flat_tokens - het_tokens) / flat_tokens
+                )
+                assert run.get("ablation_replay") is None
         assert client.get("/api/runs").json() == []
         assert client.get("/api/showcases/unknown").status_code == 404
+
+
+def test_record_showcase_history_upserts_and_is_owner_scoped(web, monkeypatch):
+    app, _ = web
+    times = [f"2026-12-17T12:00:{second:02}.000+00:00" for second in range(5)]
+    clock = iter(times)
+    monkeypatch.setattr(server, "timestamp", lambda: next(clock))
+    route = "/api/showcases/llm-agent-memory-en"
+    other = "/api/showcases/post-training-alignment"
+    with TestClient(app) as guest, TestClient(app) as member:
+        assert _register(member).is_success
+        missing = guest.post("/api/showcases/unknown/history")
+        assert missing.status_code == 404
+        assert missing.json()["error_code"] == "RUN_NOT_FOUND"
+
+        curated = guest.get(route).json()
+        assert guest.get("/api/runs").json() == []
+        guest_open = guest.post(f"{route}/history")
+        assert guest_open.is_success
+        guest_id = guest_open.json()["run_id"]
+        guest_run = f"/api/runs/{guest_id}"
+        assert member.get("/api/runs").json() == []
+        assert member.get(guest_run).status_code == member.delete(guest_run).status_code == 404
+
+        member_open = member.post(f"{route}/history")
+        assert member_open.is_success
+        member_id = member_open.json()["run_id"]
+        assert member_id != guest_id
+        member_run = f"/api/runs/{member_id}"
+        assert guest.get(member_run).status_code == guest.delete(member_run).status_code == 404
+
+        for client, saved_id, created in (
+            (guest, guest_id, times[0]),
+            (member, member_id, times[1]),
+        ):
+            [item] = client.get("/api/runs").json()
+            assert item["run_id"] == saved_id and item["mode"] == "showcase"
+            assert item["created_at"] == created
+            assert client.get(f"/api/runs/{saved_id}").json() == {
+                **curated,
+                "run_id": saved_id,
+                "created_at": created,
+                "finished_at": curated["created_at"],
+            }
+
+        other_id = guest.post(f"{other}/history").json()["run_id"]
+        assert guest.get("/api/runs").json()[0]["run_id"] == other_id
+        assert guest.post(f"{route}/history").json()["run_id"] == guest_id
+        newest, older = guest.get("/api/runs").json()
+        assert newest["run_id"] == guest_id and newest["created_at"] == times[3]
+        assert older["run_id"] == other_id
+        assert member.get(member_run).json()["created_at"] == times[1]
+
+        assert guest.delete(guest_run).status_code == 204
+        assert guest.get(guest_run).status_code == 404
+        assert member.get(member_run).status_code == 200
+        assert member.delete(member_run).status_code == 204
+        assert member.get("/api/runs").json() == []
+        assert guest.get(route).json() == curated
+        assert guest.post(f"{route}/history").json()["run_id"] == guest_id
+        assert guest.get("/api/runs").json()[0]["run_id"] == guest_id

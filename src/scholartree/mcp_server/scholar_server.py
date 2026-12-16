@@ -33,6 +33,7 @@ _GRAPH_FIELDS = (
     "references.externalIds,citations.paperId,citations.title,citations.year,citations.externalIds"
 )
 _ROW_KEYS = ("benchmark", "paper_id", "method")
+_MIN_CHUNKS_FOR_RELEVANCE_CUTOFF = 100
 _ARXIV_ID = re.compile(r"(?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})", re.I)
 _TABLE_TERMS = frozenset(
     (
@@ -478,15 +479,20 @@ def _search_configured_local_index(
         retriever = _get_retriever(
             str(index_dir), settings.embedding_backend, settings.reranker_backend
         )
-    return search_local_index(retriever, query, top_k)
+        min_score = (
+            retriever.default_min_score()
+            if retriever.chunk_count >= _MIN_CHUNKS_FOR_RELEVANCE_CUTOFF
+            else None
+        )
+    return search_local_index(retriever, query, top_k, min_score=min_score)
 
 
 def search_local_index(
-    retriever: HybridRetriever, query: str, top_k: int = 5
+    retriever: HybridRetriever, query: str, top_k: int = 5, *, min_score: float | None = None
 ) -> list[dict[str, Any]]:
     if not query.strip() or top_k <= 0:
         return []
-    hits = retriever.search(query, top_k=top_k, candidate_k=max(20, top_k))
+    hits = retriever.search(query, top_k=top_k, candidate_k=max(20, top_k), min_score=min_score)
     return [hit.model_dump() for hit in hits]
 
 

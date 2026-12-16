@@ -162,6 +162,39 @@ def test_hybrid_tool_bootstraps_sample_and_respects_existing_index(tmp_path, mon
     assert custom.chunk_count == 1
 
 
+def test_configured_hybrid_tool_applies_cutoff_at_100_chunks(tmp_path):
+    index_dir = tmp_path / "index"
+    retriever = HybridRetriever(index_dir)
+    noise = DocumentChunk(
+        chunk_id="noise",
+        paper_id="speech",
+        title="Speech Recognition",
+        section="Methods",
+        chunk_type="text",
+        content="Acoustic segmentation using recurrent networks.",
+    )
+    relevant = noise.model_copy(
+        update={
+            "chunk_id": "relevant",
+            "paper_id": "qa",
+            "title": "Question Answering",
+            "content": "Question answering with document retrieval.",
+        }
+    )
+    noise_chunks = [noise.model_copy(update={"chunk_id": f"noise-{i}"}) for i in range(98)]
+    assert retriever.index_chunks([relevant, *noise_chunks]) == 99
+
+    off_topic = "LLM agent memory"
+    hits = scholar_server.hybrid_search_fulltext(off_topic, top_k=2)
+    assert [hit["rerank_score"] for hit in hits] == [0.0, 0.0]
+
+    retriever.index_chunks([noise])
+    assert retriever.chunk_count == 100
+    assert scholar_server.hybrid_search_fulltext(off_topic, top_k=2) == []
+    hits = scholar_server.hybrid_search_fulltext("question answering", top_k=2)
+    assert [hit["chunk_id"] for hit in hits] == ["relevant"]
+
+
 def test_reconcile_tables_groups_deduplicates_and_preserves_conflicts():
     rows = [
         {

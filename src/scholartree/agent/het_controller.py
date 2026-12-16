@@ -230,8 +230,8 @@ def validate_action(
         if not action.extracted_evidence and node.tool_calls_count < max_tool_calls:
             raise InvalidAction(
                 "schema_validation_error",
-                "No citable evidence extracted yet; run search_arxiv_metadata or "
-                "hybrid_search_fulltext before ConfirmLeaf.",
+                "No citable evidence extracted yet. Cite an observed source or use a relevant "
+                "MCP lookup before ConfirmLeaf.",
             )
         action.extracted_evidence = bind_evidence(
             action.extracted_evidence, node.local_observations
@@ -249,35 +249,46 @@ def action_instructions(descriptions: list[dict[str, Any]], *, hierarchical: boo
         for tool in descriptions
     ]
     discovery = (
-        "Use SplitSubTopics for a broad root or a researched branch when distinct technical "
-        "directions merit separate investigations. Let the topic and evidence determine how "
-        f"many children to open (2 to {MAX_SPLIT_CHILDREN}, within the available slots). A binary "
-        "contrast may need two branches, while several distinct paradigms may need three or four. "
-        "Keep sub-topics non-overlapping. Research an already focused topic directly as a leaf. "
-        "Every exploring sub-topic branch must run targeted lookups tailored to its sub-topic, "
-        "combining search_arxiv_metadata (broad literature discovery) with hybrid_search_fulltext "
-        "(indexed full-text passages, methods, and tables). When splitting is "
-        "unavailable and tools remain, use ToolCall to research the node and ConfirmLeaf "
-        "once it has grounded findings. "
+        "Plan depth and breadth across the whole survey by technical importance and complexity. "
+        "When calling SplitSubTopics, include sub_topic_scopes in the same order and length as "
+        "sub_topics. Mark genuinely broad, multi-paradigm technical pillars as core. Mark narrow, "
+        "concrete, or auxiliary topics such as evaluation benchmarks, safety or privacy side "
+        "topics, or single mechanisms as focused. Research focused branches directly as "
+        "full-text leaves, even when their siblings merit further splitting. "
+        "For core nodes at depth 1 or deeper, run a targeted literature lookup before deciding "
+        f"to split. Split only when the retrieved literature reveals 2 to {MAX_SPLIT_CHILDREN} "
+        "genuinely distinct, substantial technical sub-paradigms and the remaining budget shared "
+        "across active frontier siblings justifies it. Otherwise research the node as a leaf "
+        "with fetch_arxiv_fulltext. Let the topic and evidence determine how many children to "
+        "open within the available slots. Use 2 children for binary contrasts, orthogonal "
+        "trade-offs, or focused drill-downs. Use 3 or 4 children only when the evidence warrants "
+        "them. Reserve depth-3 drill-downs for the richest core mechanisms. A focused, asymmetric "
+        "tree can finish well below the node limit. "
         if hierarchical
-        else (
-            "Use search_arxiv_metadata and hybrid_search_fulltext to discover "
-            "literature relevant to the research topic. "
-        )
+        else ""
     )
     return (
         "Return one allowed JSON action and brief reasoning. Follow the JSON Schema. "
         "Use ToolCall for MCP lookup, ConfirmLeaf to summarize grounded findings, and Abort "
         "when research is blocked. "
         + discovery
-        + "For each metadata lookup, use a concise English academic query, choosing max_results "
-        "adaptively (6–8 for narrow sub-questions, 10–15 for broad sub-topics). "
-        "Translate non-English topics into standard English technical terms. "
+        + "Use search_arxiv_metadata to discover papers. For each metadata lookup, use a concise "
+        "English academic query, choosing max_results by node granularity (4–7 for focused leaf "
+        "sub-questions, 8–12 for broad overview branches). Vary the count with the scope of each "
+        "node. Translate non-English topics into standard English technical terms. "
         "Avoid running search_arxiv_metadata twice in a row on the same branch before checking "
-        "full-text evidence: follow up with hybrid_search_fulltext for indexed NLP/ML full-text "
-        "methods and tables, or fetch_arxiv_fulltext to inspect sections or tables in one or two "
-        "standout arXiv papers when abstracts leave an important gap. For an English "
-        "corpus, use English search terms. If full text is unavailable, cite retrieved abstracts. "
+        "full-text evidence. On a leaf, once search_arxiv_metadata finds relevant arXiv papers "
+        "and tool calls remain, inspect 1–2 standout papers with fetch_arxiv_fulltext to ground "
+        "methods and benchmark tables before calling ConfirmLeaf. Relevant full-text evidence "
+        "already retrieved by hybrid_search_fulltext can cover this step for NLP/QA topics. "
+        "If anchor references are needed, use get_citation_graph to trace them and inspect full "
+        "text with any remaining calls. "
+        "Only use hybrid_search_fulltext when the topic may overlap with the local static NLP/QA "
+        "full-text corpus. Use English search terms for an English corpus. If the local lookup "
+        "returns zero or few relevant hits, immediately pivot to fetch_arxiv_fulltext to inspect "
+        "relevant arXiv papers, using metadata discovery to find candidates if needed. Skip "
+        "further local retries on that branch. Use full text to ground quantitative findings. "
+        "If full text is unavailable, cite retrieved abstracts. "
         "While tool calls remain, ConfirmLeaf requires at least one evidence item. "
         "Bind each evidence claim to a real paper_id and source_chunk_id (the retrieved chunk_id). "
         "Copy a verbatim source_quote. For numerical evidence, use one metric_table per benchmark "
@@ -317,12 +328,14 @@ class HETController:
             )
 
     def split_slots(self, tree: HETTree, node: HETNode) -> int:
-        if node.depth >= self.max_depth:
+        if node.depth >= self.max_depth or node.branch_scope == "focused":
             return 0
         return max(0, min(MAX_SPLIT_CHILDREN, self.max_nodes - len(tree.nodes)))
 
     def build_messages(self, tree: HETTree, node_id: str) -> Messages:
         node = tree.nodes[node_id]
+        remaining_budget = max(0, self.max_nodes - len(tree.nodes))
+        active_frontier = sum(item.status == "exploring" for item in tree.nodes.values())
         slots = self.split_slots(tree, node)
         tools_left = max(0, self.max_tool_calls_per_node - node.tool_calls_count)
         actions = ["ConfirmLeaf", "Abort"]
@@ -334,7 +347,12 @@ class HETController:
             {
                 "role": "system",
                 "content": (
-                    f"HET controller. Allowed now: {', '.join(actions)}. "
+                    f"HET controller. Depth: {node.depth}/{self.max_depth}. "
+                    f"Branch scope: {node.branch_scope}. "
+                    f"Tree nodes: {len(tree.nodes)}/{self.max_nodes} "
+                    f"(remaining budget: {remaining_budget}; "
+                    f"active frontier siblings: {active_frontier}). "
+                    f"Allowed now: {', '.join(actions)}. "
                     f"Split slots: {slots}. Remaining tool calls: {tools_left}. "
                     "Use this node's isolated context and local observations.\n" + self.instructions
                 ),
