@@ -85,7 +85,7 @@ const translations = {
     moonshot: "Moonshot (Kimi)", disableThinking: "Disable Thinking Mode (Recommended for faster runs)",
     literatureNetwork: "Literature data network", literaturePool: "Literature Pool",
     localIndex: "Local index", localCounts: "{papers} papers · {chunks} chunks",
-    sourceEnabled: "Enabled", sourceDisabled: "Disabled", corpusLoading: "Checking local indexes…",
+    sourceEnabled: "Enabled", sourceDisabled: "Disabled", corpusLoading: "Checking local index…",
     corpusUnavailable: "Index counts unavailable", today: "Today", yesterday: "Yesterday",
     historyCounts: "{nodes} nodes · {citations} refs", treeCount: "{count} nodes",
     researchRun: "Research run", branchStatus: "Branch status", execution: "Execution",

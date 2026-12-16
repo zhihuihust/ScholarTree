@@ -33,6 +33,7 @@ class MCPToolBus:
         *,
         retriever: HybridRetriever | None = None,
         stdio_env: dict[str, str] | None = None,
+        index_dir: Path | None = None,
     ) -> None:
         if mode not in {"in_process", "stdio"}:
             raise ValueError(f"Unsupported MCP tool bus mode: {mode}")
@@ -40,7 +41,10 @@ class MCPToolBus:
             raise ValueError("A local retriever requires the in-process MCP tool bus.")
         self.mode = mode
         self._retriever = retriever
+        self._index_dir = index_dir.resolve() if index_dir is not None else None
         self._stdio_env = dict(stdio_env or {})
+        if mode == "stdio" and self._index_dir is not None:
+            self._stdio_env["INDEX_DIR"] = str(self._index_dir)
 
     @classmethod
     def for_sample_index(
@@ -80,10 +84,19 @@ class MCPToolBus:
 
     async def call_tool(self, tool_name: str, tool_args: dict[str, Any]) -> Any:
         if self.mode == "in_process":
-            from .scholar_server import TOOL_FUNCTIONS, search_local_index
+            from .scholar_server import (
+                TOOL_FUNCTIONS,
+                _search_configured_local_index,
+                search_local_index,
+            )
 
-            if self._retriever is not None and tool_name == "hybrid_search_fulltext":
-                return await asyncio.to_thread(search_local_index, self._retriever, **tool_args)
+            if tool_name == "hybrid_search_fulltext":
+                if self._retriever is not None:
+                    return await asyncio.to_thread(search_local_index, self._retriever, **tool_args)
+                if self._index_dir is not None:
+                    return await asyncio.to_thread(
+                        _search_configured_local_index, index_dir=self._index_dir, **tool_args
+                    )
 
             function = TOOL_FUNCTIONS.get(tool_name)
             if function is None:

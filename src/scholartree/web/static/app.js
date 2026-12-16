@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261208k";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261208k";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216a";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261216a";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -525,13 +525,11 @@ function renderCorpus() {
     root.append(el("p", "muted", label(state.corpusFailed ? "corpusUnavailable" : "corpusLoading")));
     return;
   }
-  root.append(el("p", "corpus-label", label("localIndex")));
-  for (const [language, counts] of Object.entries(state.corpus.local_corpora)) {
-    const row = el("div", "corpus-row");
-    row.append(el("b", null, languageBadge(language)), el("span", "mono",
-      label("localCounts", { papers: number(counts.papers), chunks: number(counts.chunks) })));
-    root.append(row);
-  }
+  const counts = state.corpus.local_corpus;
+  const local = el("div", "corpus-row");
+  local.append(el("b", "corpus-label", label("localIndex")), el("span", "mono",
+    label("localCounts", { papers: number(counts.papers), chunks: number(counts.chunks) })));
+  root.append(local);
   const online = el("div", "corpus-online");
   for (const source of state.corpus.online_sources) {
     const row = el("div", "corpus-row");

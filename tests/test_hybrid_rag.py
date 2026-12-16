@@ -1,7 +1,9 @@
 import io
 import json
 import math
+import shutil
 import sys
+import tarfile
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -16,6 +18,7 @@ from scholartree.rag.hybrid_retriever import (
     HybridRetriever,
     LexicalReranker,
 )
+from scripts import build_qasper_index
 from scripts.build_qasper_index import load_qasper, qasper_paper
 
 
@@ -244,3 +247,40 @@ def test_qasper_archive_loader_and_caption_mapping(monkeypatch):
     manager.iter_archive.side_effect = iter_archive
     monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(DownloadManager=lambda: manager))
     assert [paper["paper_id"] for paper in load_qasper()] == ["train", "dev", "test"]
+
+
+def test_qasper_archive_loader_without_datasets(tmp_path, monkeypatch):
+    archives = (
+        ("https://example.test/train-dev.tgz", ("train.json", "dev.json")),
+        ("https://example.test/test.tgz", ("test.json",)),
+    )
+    fixtures = {}
+    for url, split_files in archives:
+        path = tmp_path / url.rsplit("/", 1)[-1]
+        fixtures[url] = path
+        with tarfile.open(path, "w:gz") as archive:
+            for name in (*split_files, "ignored.json"):
+                record = {name.removesuffix(".json"): {"title": name, "abstract": "Paper text."}}
+                payload = json.dumps(record).encode()
+                member = tarfile.TarInfo(f"nested/splits/{name}")
+                member.size = len(payload)
+                archive.addfile(member, io.BytesIO(payload))
+
+    downloads = []
+
+    def download(url, path):
+        assert path.suffix == ".part"
+        downloads.append(url)
+        shutil.copyfile(fixtures[url], path)
+
+    monkeypatch.setitem(sys.modules, "datasets", None)
+    monkeypatch.setenv("SCHOLARTREE_QASPER_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(build_qasper_index, "urlretrieve", download)
+    monkeypatch.setattr(
+        build_qasper_index, "_QASPER_ARCHIVES", [(url, set(names)) for url, names in archives]
+    )
+    papers = list(load_qasper())
+    assert [paper["paper_id"] for paper in papers] == ["train", "dev", "test"]
+    assert papers[0]["abstract"] == "Paper text."
+    assert list(load_qasper()) == papers
+    assert downloads == list(fixtures)

@@ -2,11 +2,17 @@
 
 import argparse
 import json
+import os
 import re
+import shutil
+import tarfile
 from collections.abc import Iterable, Iterator
 from itertools import islice
 from pathlib import Path, PurePosixPath
-from typing import Any
+from tempfile import NamedTemporaryFile
+from typing import IO, Any
+from urllib.parse import urlparse
+from urllib.request import urlretrieve
 
 from scholartree.config import Settings
 from scholartree.rag.chunker import chunk_paper, load_sample_papers
@@ -73,18 +79,48 @@ def qasper_paper(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _download_qasper_archive(url: str) -> Path:
+    cache_dir = Path(
+        os.getenv("SCHOLARTREE_QASPER_CACHE", Path.home() / ".cache" / "scholartree" / "qasper")
+    )
+    archive = cache_dir / PurePosixPath(urlparse(url).path).name
+    if archive.is_file():
+        return archive
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=cache_dir, suffix=".part", delete=False) as stream:
+        staged = Path(stream.name)
+    try:
+        urlretrieve(url, staged)
+        staged.replace(archive)
+    finally:
+        staged.unlink(missing_ok=True)
+    return archive
+
+
+def _iter_qasper_archive(archive: Path) -> Iterator[tuple[str, IO[bytes]]]:
+    with tarfile.open(archive, "r:gz") as stream:
+        for member in stream:
+            if member.isfile() and (split := stream.extractfile(member)) is not None:
+                with split:
+                    yield member.name, split
+
+
 def load_qasper() -> Iterator[dict[str, Any]]:
     try:
         from datasets import DownloadManager
-    except ImportError as exc:
-        raise RuntimeError("QASPER indexing requires pip install 'scholartree[ml]'") from exc
+    except ImportError:
+        download = _download_qasper_archive
+        iter_archive = _iter_qasper_archive
+    else:
+        # Use the official data files without executing the retired Hub loader.
+        manager = DownloadManager()
+        download = manager.download
+        iter_archive = manager.iter_archive
 
-    # Use the official data files through Datasets without executing the retired Hub loader.
-    downloader = DownloadManager()
     for url, split_files in _QASPER_ARCHIVES:
-        archive = downloader.download(url)
         found = set()
-        for name, stream in downloader.iter_archive(archive):
+        for name, stream in iter_archive(download(url)):
             filename = PurePosixPath(name).name
             if filename in split_files:
                 found.add(filename)
@@ -101,15 +137,21 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="Maximum number of papers to index")
     parser.add_argument("--index-dir", type=Path, default=settings.index_dir)
     parser.add_argument(
+        "--clean", action="store_true", help="Remove existing index directory before indexing"
+    )
+    parser.add_argument(
         "--embedding-backend", choices=("bge-m3", "tfidf"), default=settings.embedding_backend
     )
     args = parser.parse_args()
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be non-negative")
 
-    source = load_sample_papers() if args.source == "sample" else load_qasper()
-    papers = list(islice(source, args.limit))
+    papers = list(
+        islice(load_sample_papers() if args.source == "sample" else load_qasper(), args.limit)
+    )
     chunks = [chunk for paper in papers for chunk in chunk_paper(paper)]
+    if args.clean and args.index_dir.exists():
+        shutil.rmtree(args.index_dir)
     retriever = HybridRetriever(args.index_dir, embedding_backend=args.embedding_backend)
     indexed = retriever.index_chunks(chunks)
     print(

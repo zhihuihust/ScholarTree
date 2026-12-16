@@ -39,7 +39,8 @@ from scholartree.rag.hybrid_retriever import HybridRetriever, local_index_lock
 from .storage import APIConfig, ModelProfile, Storage, timestamp
 
 _STATIC = Path(__file__).with_name("static")
-_DATA = Path("data")
+_REPO_DATA = Path(__file__).resolve().parents[3] / "data"
+_DATA = _REPO_DATA if _REPO_DATA.is_dir() else Path("data")
 _COOKIE = "scholartree_session"
 _STREAM = "application/x-ndjson"
 _LOG = logging.getLogger(__name__)
@@ -207,7 +208,6 @@ def _showcases() -> dict[str, dict[str, Any]]:
 
 
 def _demo_retriever(language: Language, index_dir: Path) -> HybridRetriever:
-    # Each language has its own initialized corpus, regardless of live retrieval settings.
     with local_index_lock(index_dir):
         retriever = HybridRetriever(
             index_dir, embedding_backend="tfidf", reranker_backend="lexical"
@@ -233,6 +233,20 @@ async def _demo_bus(language: Language, mode: MCPMode) -> MCPToolBus:
             "ANONYMIZED_TELEMETRY": "false",
         },
     )
+
+
+def _local_index_dir() -> Path:
+    override = os.getenv("INDEX_DIR", "")
+    return Path(override) if override.strip() else _DATA / "index"
+
+
+def _ensure_local_index(index_dir: Path) -> None:
+    snapshot = index_dir / "bm25_corpus.json"
+    # The retriever writes a compact [] snapshot when it first opens an empty index.
+    with suppress(FileNotFoundError):
+        if snapshot.is_file() and snapshot.stat().st_size > len(b"[]"):
+            return
+    _demo_retriever("en", index_dir)
 
 
 def _index_counts(index_dir: Path) -> dict[str, int]:
@@ -265,7 +279,7 @@ async def _run_research(
                 disable_thinking=config.disable_thinking,
             )
             stack.push_async_callback(llm.aclose)
-            bus = MCPToolBus(mode=data.mcp_mode)
+            bus = MCPToolBus(mode=data.mcp_mode, index_dir=_local_index_dir())
         options = {"llm_client": llm, "tool_bus": bus, "language": data.language}
         max_nodes, max_steps = {3: (20, 16), 4: (30, 22)}.get(data.max_depth, (12, 12))
         report = await run_scholartree(
@@ -520,11 +534,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     @app.get("/api/corpus")
     def corpus():
+        index_dir = _local_index_dir()
+        _ensure_local_index(index_dir)
         return {
-            "local_corpora": {
-                "zh": _index_counts(_DATA / "index_zh"),
-                "en": _index_counts(_DATA / "index"),
-            },
+            "local_corpus": _index_counts(index_dir),
             "online_sources": [
                 {"id": "arxiv", "name": "arXiv API", "enabled": True},
                 {"id": "semantic_scholar", "name": "Semantic Scholar Graph API", "enabled": True},

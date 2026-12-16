@@ -464,9 +464,15 @@ def _get_retriever(
 
 def hybrid_search_fulltext(query: str, top_k: int = 5) -> list[dict[str, Any]]:
     """Retrieve ranked local full-text passages and intact benchmark tables."""
+    return _search_configured_local_index(query, top_k)
+
+
+def _search_configured_local_index(
+    query: str, top_k: int = 5, *, index_dir: Path | None = None
+) -> list[dict[str, Any]]:
     if not query.strip() or top_k <= 0:
         return []
-    settings = Settings()
+    settings = Settings(index_dir=index_dir) if index_dir is not None else Settings()
     index_dir = settings.index_dir.resolve()
     with local_index_lock(index_dir):
         retriever = _get_retriever(

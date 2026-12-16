@@ -33,6 +33,7 @@ def web(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("INDEX_DIR", raising=False)
     monkeypatch.setattr(server, "_DATA", tmp_path / "data")
     path = tmp_path / "web.sqlite"
     return server.create_app(path), path
@@ -53,7 +54,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'name="max_depth"' in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261208k"' in home.text
+            assert f'/static/{name}?v=20261216a"' in home.text
         topbar = home.text.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
         assert 'id="mobile-sidebar-toggle"' in topbar
         sidebar = home.text.split('<aside id="sidebar"', 1)[1].split("</aside>", 1)[0]
@@ -77,7 +78,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        assert client.get("/static/app.js").text.count("?v=20261208k") == 2
+        assert client.get("/static/app.js").text.count("?v=20261216a") == 2
         presets = client.get("/api/presets").json()
         assert set(presets) == {"zh", "en"}
         assert all(len(set(topics)) == 4 for topics in presets.values())
@@ -304,27 +305,45 @@ def test_moonshot_settings_migrate_and_connection_retries_without_thinking(web, 
         assert len(calls) == 3 and "thinking" not in calls[-1]
 
 
-def test_corpus_reports_indexed_papers_and_chunks_with_online_sources(web):
+@pytest.mark.parametrize("snapshot_contents", [None, b"", b"[]"])
+def test_corpus_reports_indexed_papers_and_chunks_with_online_sources(
+    web, tmp_path, monkeypatch, snapshot_contents
+):
     app, _ = web
+    monkeypatch.chdir(tmp_path)
+    snapshot = server._DATA / "index" / "bm25_corpus.json"
+    if snapshot_contents is not None:
+        snapshot.parent.mkdir(parents=True)
+        snapshot.write_bytes(snapshot_contents)
+
     with TestClient(app) as client:
-        empty = client.get("/api/corpus").json()
-        assert empty["local_corpora"] == {
-            "zh": {"papers": 0, "chunks": 0},
-            "en": {"papers": 0, "chunks": 0},
-        }
-        assert empty["online_sources"] == [
+        papers = load_sample_papers("en")
+        online_sources = [
             {"id": "arxiv", "name": "arXiv API", "enabled": True},
             {"id": "semantic_scholar", "name": "Semantic Scholar Graph API", "enabled": True},
         ]
-        for language, directory in [("en", "index"), ("zh", "index_zh")]:
-            server._demo_retriever(language, server._DATA / directory)
-        corpus = client.get("/api/corpus").json()["local_corpora"]
-        for language in ("zh", "en"):
-            papers = load_sample_papers(language)
-            assert corpus[language] == {
+        assert client.get("/api/corpus").json() == {
+            "local_corpus": {
                 "papers": len(papers),
                 "chunks": sum(len(chunk_paper(paper)) for paper in papers),
-            }
+            },
+            "online_sources": online_sources,
+        }
+        assert snapshot.stat().st_size > 2
+
+        override = tmp_path / "custom-index"
+        override.mkdir()
+        custom_snapshot = override / "bm25_corpus.json"
+        records = [{"paper_id": f"qasper-{i}"} for i in range(300)]
+        contents = json.dumps(records + records[:2]).encode()
+        custom_snapshot.write_bytes(contents)
+        monkeypatch.setenv("INDEX_DIR", override.name)
+
+        assert client.get("/api/corpus").json() == {
+            "local_corpus": {"papers": 300, "chunks": 302},
+            "online_sources": online_sources,
+        }
+        assert custom_snapshot.read_bytes() == contents
 
 
 @pytest.mark.parametrize(

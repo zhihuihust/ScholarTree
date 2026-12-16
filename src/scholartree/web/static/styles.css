@@ -554,8 +554,9 @@ dialog input:focus, dialog select:focus { outline: 2px solid #a69cf5; outline-of
 .corpus-card h2 { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12px; }
 .corpus-card h2 [data-icon] { color: var(--indigo); }
 .corpus-card p { margin-top: 7px; }
-.corpus-label { color: var(--quiet); font-size: 10px; }
+.corpus-label { color: var(--ink); }
 .corpus-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 5px; }
+.corpus-row .mono { text-align: end; white-space: nowrap; }
 .corpus-row .badge { padding: 1px 4px; font-size: 9px; }
 .corpus-online { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 3px; }
 .corpus-online .badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
