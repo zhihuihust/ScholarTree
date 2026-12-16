@@ -25,21 +25,24 @@
 
 ## Key Highlights
 
-- **Hierarchical Evidence Tree (HET) Context Isolation (`src/scholartree/models/het.py`, `src/scholartree/agent/`)**:
+- **Hierarchical Evidence Tree (HET) Context Isolation & Adaptive Budgeting (`src/scholartree/models/het.py`, `src/scholartree/agent/`)**:
   - Replaces flat append-only message histories with a dynamic Top-Down concurrent exploration (`Snapshot + Future` race-free tree mutation) and Bottom-Up post-order aggregation LangGraph state machine.
+  - Supports `branch_scope` (`core` vs. `focused`) adaptive pruning plus remaining-budget and active-sibling awareness so core sub-themes drill down to depth 3 while auxiliary branches confirm cleanly as focused leaves (100% backward-compatible with trained Qwen3-8B weights).
   - Each branch sees only its isolated 7-field context (`parent_summary` + `prev_sibling_summary` + own observations); raw retrieval payloads are cleared immediately (`local_observations.clear()`) upon node convergence.
-- **4-Layer Deterministic Zero-Hallucination Citation Pipeline**:
-  - Strict Pydantic v2 / JSON Schema validation → verbatim observation grounding (`bind_evidence`) → paper-level citation deduplication registry → post-generation regex verification (`verify_citations`) with deterministic reference list assembly.
+- **Two-Stage Long-Form Writer & 4-Layer Zero-Hallucination Citation Pipeline (`src/scholartree/agent/traceable_writer.py`)**:
+  - Multi-branch trees automatically use a **Two-Stage Outline → Section-by-Section Tree-Scoped Streaming Writer** with per-section academic length budgets, eliminating 8K output-token mid-sentence truncation and repetitive rigid headings.
+  - Enforces strict Pydantic v2 / JSON Schema validation → verbatim observation grounding (`bind_evidence`) → paper-level citation deduplication registry → post-generation regex verification (`verify_citations`) with deterministic **order-of-first-appearance citation renumbering** (`[1] → [2] → [3]…`) and code-assembled reference lists.
   - Achieves **100.0% Valid Citation Rate** across all 20 unseen EN/ZH evaluation topics (vs. 95.0% for Flat Baseline).
-- **Hybrid Full-Text RAG & Resilient FastMCP Tool Bus (`src/scholartree/rag/`, `src/scholartree/mcp_server/`)**:
+- **Tiered Hybrid Full-Text RAG & Resilient FastMCP Tool Bus (`src/scholartree/rag/`, `src/scholartree/mcp_server/`)**:
   - Decouples 5 academic tools (`search_arxiv_metadata`, `fetch_arxiv_fulltext`, `hybrid_search_fulltext`, `get_citation_graph`, `reconcile_benchmark_tables`) over FastMCP (`in_process` & `stdio` modes).
-  - Local 1,585-paper QASPER full-text index (57,412 section-aware chunks) combining `BM25Okapi` + `Chroma (BAAI/bge-m3)` + `RRF (k=60)` + `BAAI/bge-reranker-v2-m3`, alongside HTML5 arXiv full-text table extraction, disk caching, and a 6s timeout + 5min circuit breaker with HuggingFace / Semantic Scholar / Europe PMC fallbacks.
+  - Full GPU research tier indexes **1,585 QASPER papers (57,412 section-aware chunks)** with `BM25Okapi` + `Chroma (BAAI/bge-m3)` + `RRF (k=60)` + `BAAI/bge-reranker-v2-m3`; CPU / public demo tier seamlessly switches via env config to a **300-paper (11,099-chunk)** lightweight `BM25 + TF-IDF` index (~8 ms warm query, ~640 MiB RSS on a 1.6 GiB CPU server) with `default_min_score()` relevance gating to eliminate cross-domain noise, backed by HTML5 arXiv full-text table parsing, disk caching, and a 6s timeout + 5min circuit breaker with HuggingFace / Semantic Scholar / Europe PMC fallbacks.
 - **Zero-Truncation Qwen3-8B Post-Training (`SFT v2 + ORPO`)**:
   - Collected 691 real RAG-in-the-loop trajectories across 50 training topics (98.7% valid, balanced `51.3%` local full-text RAG vs. `45.3%` online search) to eliminate train/inference RAG distribution shift.
   - Diagnosed 100% `ConfirmLeaf` prompt truncation under naive `cutoff_len=4096` (`infer_seqlen(15000, 1671, 4096) = (2425, 1671)`), rebuilt a zero-truncation verbatim SFT dataset (0/188 truncated, 972 examples with 30% `Hermes FC` mix), and aligned with reference-free length-normalized **ORPO** (EMNLP 2024, `cutoff_len=3584`, 208 targeted zero-leakage preference pairs) on a single 32 GB RTX 5090.
-- **Zero-Build Bilingual Streaming Workbench (`src/scholartree/web/`)**:
-  - FastAPI + SSE real-time UI supporting **中文 / EN** switching, live animated SVG evidence tree with Bezier flying-line discovery animations, clickable `[k]` inline citation provenance inspection, cross-paper reconciled benchmark tables, multi-provider API profile management, and SQLite persistence.
-  - Verified by **136 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
+- **Hardened Zero-Build Bilingual Streaming Workbench (`src/scholartree/web/`)**:
+  - FastAPI + NDJSON/SSE real-time UI supporting **中文 / EN** switching, live animated SVG evidence tree with Bezier flying-line discovery animations, recorded **Research Example dynamic replay**, clickable `[k]` inline citation provenance inspection, cross-paper reconciled benchmark tables, and 12 OpenAI-compatible provider profiles persisted in SQLite.
+  - Production-hardened for public multi-tenant access: per-browser 256-bit `HttpOnly` anonymous guest cookie (`scholartree_guest`, SHA-256 hashed tenant key `guest:<hex>`, malformed-cookie rejection) isolating unauthenticated history and API keys, strict CSP (`default-src 'self'`) with pure-CSS zero-FOUT reveal, and 1-year `immutable` caching for versioned static assets.
+  - Verified by **137 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
 
 ---
 
@@ -137,7 +140,7 @@ Reproducible LLaMA-Factory YAML configs: [docs/assets/sft_v2_5090.yaml](docs/ass
 
 Requires **Python 3.11+**.
 
-### 1. Install & Run Offline Unit Tests (136 Tests)
+### 1. Install & Run Offline Unit Tests (137 Tests)
 
 ```bash
 python3 -m venv .venv
@@ -152,7 +155,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/run_web.py
 ```
 
-Open `http://127.0.0.1:8501/`, choose **中文** or **EN**, explore the bundled **Featured Showcases**, or configure any OpenAI-compatible API / local LoRA server in **API Settings** (DeepSeek, Kimi, Qwen, OpenAI, or local `llamafactory-cli api` / `vLLM`).
+Open `http://127.0.0.1:8501/`, choose **中文** or **EN**, click any recorded **Research Example** to watch the live tree-building replay, or configure any of the 12 OpenAI-compatible providers in **API Settings** (DeepSeek, OpenAI, Anthropic, Google, Qwen, Zhipu, Moonshot, MiniMax, Doubao, SiliconFlow, OpenRouter, or custom / local `llamafactory-cli api` / `vLLM`).
 
 ### 3. Run Research via CLI
 
@@ -205,17 +208,17 @@ ScholarTree/
 │   │   ├── het_controller.py         # 4-action schema validation, <think>-safe JSON parser, verbatim bind_evidence()
 │   │   ├── top_down_explorer.py      # Snapshot + Future concurrent frontier expansion
 │   │   ├── bottom_up_aggregator.py   # Non-recursive post-order evidence merge & table reconciliation
-│   │   ├── traceable_writer.py       # Paper-level citation registry, SSE streaming & verify_citations()
+│   │   ├── traceable_writer.py       # Two-stage outline/section streaming writer, sequential renumbering & verify_citations()
 │   │   ├── graph.py                  # LangGraph bidirectional state machine & dual-client routing
 │   │   └── llm_client.py             # Async OpenAI-compatible client with auto parameter fallback & usage accounting
-│   ├── rag/                          # Section-aware chunker & BM25 + BGE-M3 + RRF + BGE-Reranker hybrid retriever
+│   ├── rag/                          # Section-aware chunker, BM25 + BGE-M3 + RRF + Reranker & relevance score gating
 │   ├── mcp_server/                   # FastMCP server (5 tools), HTML5 arXiv full-text table parser & circuit breaker
 │   ├── baseline/flat_agent.py        # Flat ReAct baseline sharing identical tools & writer for fair ablation
-│   └── web/                          # FastAPI + SSE backend, SQLite store & zero-build bilingual SVG frontend
+│   └── web/                          # FastAPI + SSE backend, HttpOnly guest isolation, SQLite store & zero-FOUT SVG UI
 ├── scripts/                          # CLI entrypoints: run_web, run_research, build_qasper_index, collect_trajectories,
 │                                     # prepare_sft_dpo, build_dpo_v2, run_eval, run_blind_judge
 ├── configs/                          # LLaMA-Factory SFT & DPO/ORPO training configs
-├── data/                             # Strictly separated train_topics.json (50) & eval_topics.json (20) + bundled samples
+├── data/                             # Separated train_topics.json (50), eval_topics.json (20) & recorded showcase_runs.json
 ├── docs/                             # AutoDL pipeline guide & public benchmark assets (curves + blind judge report)
-└── tests/                            # 136 offline deterministic unit tests
+└── tests/                            # 137 offline deterministic unit tests
 ```
