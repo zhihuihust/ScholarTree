@@ -2,7 +2,7 @@
 
 **Hierarchical Evidence-Tree (HET) Deep-Research Agent with Hybrid RAG, FastMCP, and Qwen3-8B Two-Stage Post-Training (Zero-Truncation SFT + ORPO)**
 
-🔗 **Live Bilingual Web Demo**: [http://47.100.112.8](http://47.100.112.8) *(Click any **Featured Showcase** to explore the interactive SVG Evidence Tree & inline `[k]` citation-to-node provenance arcs immediately with zero setup, or supply your own API key in API Settings for live research!)*
+🔗 **Live Bilingual Web Demo**: [http://47.100.112.8](http://47.100.112.8) *(Click any **Research Example** to watch the real recorded tree-building & flying-line replay and inspect interactive `[k]` citation-to-node provenance arcs immediately with zero setup, or supply your own API key across 12 supported providers in API Settings for live research!)*
 
 > **中文简介**：ScholarTree 是一个面向学术深度调研与长篇综述生成的多智能体系统。针对传统线性 ReAct Agent 在长链路检索中的 $O(N^2)$ 上下文膨胀与引用幻觉痛点，本项目基于 **LangGraph + FastMCP** 原生构建了支持**分支上下文隔离、观测用完即焚、后序跨论文表格对齐、四道零幻觉引文校验**的双向层级证据树（HET）引擎，配套 **1,585 篇 QASPER 全文混合检索（BM25 + BGE-M3 + RRF + BGE-Reranker-v2-m3）**、**中英双语实时流式 SVG 工作台**，并完成了单卡 RTX 5090 上的 **Qwen3-8B BF16 LoRA 零截断 SFT + ORPO 两阶段微调**与严格隔离四路消融评测。
 
@@ -15,7 +15,7 @@
 | ![ScholarTree Home](docs/assets/demo_home_zh.png) | ![ScholarTree Evidence Tree ZH](docs/assets/demo_workbench_zh.png) |
 
 <details>
-<summary><b>Click to view English Workbench Screenshot (RAPTOR & Self-RAG Showcase)</b></summary>
+<summary><b>Click to view English Workbench Screenshot (LLM Agent Memory Systems Example)</b></summary>
 
 ![ScholarTree Evidence Tree EN](docs/assets/demo_workbench_en.png)
 
@@ -39,7 +39,7 @@
   - Diagnosed 100% `ConfirmLeaf` prompt truncation under naive `cutoff_len=4096` (`infer_seqlen(15000, 1671, 4096) = (2425, 1671)`), rebuilt a zero-truncation verbatim SFT dataset (0/188 truncated, 972 examples with 30% `Hermes FC` mix), and aligned with reference-free length-normalized **ORPO** (EMNLP 2024, `cutoff_len=3584`, 208 targeted zero-leakage preference pairs) on a single 32 GB RTX 5090.
 - **Zero-Build Bilingual Streaming Workbench (`src/scholartree/web/`)**:
   - FastAPI + SSE real-time UI supporting **中文 / EN** switching, live animated SVG evidence tree with Bezier flying-line discovery animations, clickable `[k]` inline citation provenance inspection, cross-paper reconciled benchmark tables, multi-provider API profile management, and SQLite persistence.
-  - Verified by **119 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
+  - Verified by **136 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
 
 ---
 
@@ -137,7 +137,7 @@ Reproducible LLaMA-Factory YAML configs: [docs/assets/sft_v2_5090.yaml](docs/ass
 
 Requires **Python 3.11+**.
 
-### 1. Install & Run Offline Unit Tests (119 Tests)
+### 1. Install & Run Offline Unit Tests (136 Tests)
 
 ```bash
 python3 -m venv .venv
@@ -217,5 +217,5 @@ ScholarTree/
 ├── configs/                          # LLaMA-Factory SFT & DPO/ORPO training configs
 ├── data/                             # Strictly separated train_topics.json (50) & eval_topics.json (20) + bundled samples
 ├── docs/                             # AutoDL pipeline guide & public benchmark assets (curves + blind judge report)
-└── tests/                            # 119 offline deterministic unit tests
+└── tests/                            # 136 offline deterministic unit tests
 ```
