@@ -5,6 +5,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+from http.cookies import SimpleCookie
 from pathlib import Path
 
 import httpx
@@ -220,6 +221,9 @@ def test_saved_settings_mask_preserve_clear_and_isolate(web, monkeypatch):
         assert _KEY not in saved.text
         assert saved.json()["api_key_masked"] == "••••end1"
         assert guest.get("/api/settings").json()["source"] == "env"
+        guest_token = guest.cookies[server._GUEST_COOKIE]
+        assert server._valid_guest_token(guest_token)
+        assert server._GUEST_COOKIE not in owner.cookies
         assert guest.post("/api/settings", json={**_PROVIDER, "model": "guest-model"}).is_success
         updated = owner.post("/api/settings", json={**_PROVIDER, "model": "updated", "api_key": ""})
         assert updated.json()["has_api_key"]
@@ -232,10 +236,19 @@ def test_saved_settings_mask_preserve_clear_and_isolate(web, monkeypatch):
         response = owner.post("/api/settings", json={**_PROVIDER, "clear_api_key": True})
         assert response.json()["source"] == "saved"
         assert not response.json()["has_api_key"]
-        owner.post("/api/auth/logout")
-        assert owner.get("/api/settings").json()["model"] == "guest-model"
-    with TestClient(server.create_app(path)) as browser:
-        assert browser.get("/api/settings").json()["model"] == "guest-model"
+        assert owner.post("/api/auth/logout").is_success
+        anonymous_settings = owner.get("/api/settings").json()
+        assert anonymous_settings["source"] == "env"
+        assert anonymous_settings["model"] == "environment-model"
+    restarted = server.create_app(path)
+    with (
+        TestClient(restarted, cookies={server._GUEST_COOKIE: guest_token}) as returning_guest,
+        TestClient(restarted) as other_guest,
+    ):
+        assert returning_guest.get("/api/settings").json()["model"] == "guest-model"
+        anonymous_settings = other_guest.get("/api/settings").json()
+        assert anonymous_settings["source"] == "env"
+        assert anonymous_settings["model"] == "environment-model"
 
 
 def test_connection_sends_minimal_request_and_handles_provider_errors(web, monkeypatch):
@@ -280,11 +293,19 @@ def test_connection_sends_minimal_request_and_handles_provider_errors(web, monke
 
 def test_moonshot_settings_migrate_and_connection_retries_without_thinking(web, monkeypatch):
     _, path = web
+    guest_token = "legacy_guest_token_0123456789abcdef"
     with sqlite3.connect(path) as db:
         db.execute("ALTER TABLE api_settings DROP COLUMN disable_thinking")
         db.execute(
             "INSERT INTO api_settings VALUES (?, ?, ?, ?, ?, ?)",
-            ("guest", "moonshot", _KEY, "https://api.moonshot.cn/v1", "kimi-k2.6", "legacy"),
+            (
+                server._guest_owner_key(guest_token),
+                "moonshot",
+                _KEY,
+                "https://api.moonshot.cn/v1",
+                "kimi-k2.6",
+                "legacy",
+            ),
         )
 
     calls = []
@@ -303,6 +324,7 @@ def test_moonshot_settings_migrate_and_connection_retries_without_thinking(web, 
         lambda **kwargs: original_client(transport=httpx.MockTransport(upstream), **kwargs),
     )
     with TestClient(server.create_app(path)) as client:
+        client.cookies.set(server._GUEST_COOKIE, guest_token)
         presets = client.get("/api/settings/providers").json()
         assert presets["moonshot"] == {
             "base_url": "https://api.moonshot.cn/v1",
@@ -495,6 +517,7 @@ def test_research_stream_emits_real_stages_and_persists_result(web):
         ) as response,
     ):
         assert response.status_code == 200
+        assert server._valid_guest_token(response.cookies.get(server._GUEST_COOKIE))
         events = [json.loads(line) for line in response.iter_lines()]
         assert [entry["stage"] for entry in events if "stage" in entry] == [
             "root",
@@ -840,3 +863,68 @@ def test_record_showcase_history_upserts_and_is_owner_scoped(web, monkeypatch):
         assert guest.get(route).json() == curated
         assert guest.post(f"{route}/history").json()["run_id"] == guest_id
         assert guest.get("/api/runs").json()[0]["run_id"] == guest_id
+
+
+def test_guests_are_isolated_across_browsers_for_history_settings_and_profiles(web):
+    app, path = web
+    settings = "/api/settings"
+    profiles = f"{settings}/profiles"
+    runs = "/api/runs"
+    with TestClient(app) as guest_a, TestClient(app) as guest_b:
+        tokens = []
+        for browser in (guest_a, guest_b):
+            home = browser.get("/")
+            assert home.status_code == 200
+            cookie = SimpleCookie(home.headers["set-cookie"])[server._GUEST_COOKIE]
+            assert cookie["httponly"] and cookie["samesite"] == "lax"
+            assert cookie["path"] == "/" and cookie["max-age"] == str(server._GUEST_MAX_AGE)
+            assert not cookie["secure"]
+            assert server._valid_guest_token(cookie.value)
+            assert browser.cookies[server._GUEST_COOKIE] == cookie.value
+            assert "set-cookie" not in browser.get("/").headers
+            tokens.append(cookie.value)
+        assert tokens[0] != tokens[1]
+
+        saved = guest_a.post(settings, json={**_PROVIDER, "api_key": _KEY})
+        assert saved.is_success and saved.json()["has_api_key"]
+        profile = guest_a.post(
+            profiles, json={**_PROVIDER, "name": "Guest profile", "api_key": _KEY}
+        )
+        assert profile.is_success
+        profile_id = profile.json()["profile_id"]
+        profile_url = f"{profiles}/{profile_id}"
+        showcase = guest_a.post("/api/showcases/llm-agent-memory-en/history")
+        assert showcase.is_success
+        research = guest_a.post(
+            "/api/research", json={"topic": "SWE-bench", "mock": True, "compare": False}
+        )
+        assert research.is_success and research.json()["mode"] == "demo"
+        run_ids = {showcase.json()["run_id"], research.json()["run_id"]}
+        assert len(run_ids) == 2
+
+        assert guest_b.get(runs).json() == []
+        assert guest_b.get(profiles).json() == []
+        assert guest_b.get(settings).json()["has_api_key"] is False
+        for run_id in run_ids:
+            run_url = f"{runs}/{run_id}"
+            assert guest_b.get(run_url).status_code == guest_b.delete(run_url).status_code == 404
+        assert guest_b.get(profile_url).status_code == 404
+        assert guest_b.delete(profile_url).status_code == 404
+        assert {run["run_id"] for run in guest_a.get(runs).json()} == run_ids
+        assert guest_a.get(profile_url).json() == profile.json()
+
+    storage = server.Storage(path)
+    for malformed in ("guest", "user:1"):
+        storage.save_api_settings(malformed, **_PROVIDER, replacement=_KEY)
+        storage.save_run(malformed, {**research.json(), "run_id": f"seeded-{malformed}"})
+        with TestClient(app, base_url="https://testserver") as browser:
+            response = browser.get(
+                settings, headers={"Cookie": f"{server._GUEST_COOKIE}={malformed}"}
+            )
+            cookie = SimpleCookie(response.headers["set-cookie"])[server._GUEST_COOKIE]
+            assert server._valid_guest_token(cookie.value)
+            assert cookie.value not in tokens
+            assert cookie["secure"] and cookie["httponly"]
+            assert response.json()["has_api_key"] is False
+            assert browser.get(runs).json() == []
+            assert browser.get(profiles).json() == []

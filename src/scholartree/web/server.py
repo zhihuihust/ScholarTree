@@ -1,9 +1,12 @@
 """FastAPI entry point for ScholarTree's local bilingual UI."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import re
+import secrets
 import sysconfig
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, suppress
@@ -42,6 +45,9 @@ _STATIC = Path(__file__).with_name("static")
 _REPO_DATA = Path(__file__).resolve().parents[3] / "data"
 _DATA = _REPO_DATA if _REPO_DATA.is_dir() else Path("data")
 _COOKIE = "scholartree_session"
+_GUEST_COOKIE = "scholartree_guest"
+_GUEST_MAX_AGE = 30 * 24 * 3600
+_GUEST_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{22,128}$")
 _STREAM = "application/x-ndjson"
 _LOG = logging.getLogger(__name__)
 _PROVIDERS = {
@@ -336,6 +342,15 @@ async def _run_research(
     }
 
 
+def _valid_guest_token(token: str | None) -> bool:
+    return bool(token and _GUEST_TOKEN_RE.fullmatch(token))
+
+
+def _guest_owner_key(token: str) -> str:
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:32]
+    return f"guest:{digest}"
+
+
 def create_app(db_path: Path | None = None) -> FastAPI:
     storage = Storage(
         db_path or Path(os.getenv("SCHOLARTREE_WEB_DB", str(_DATA / "web_app.sqlite")))
@@ -353,7 +368,19 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             origin = request.headers.get("origin")
             if origin is not None and origin != str(request.base_url).rstrip("/"):
                 return _error(403, "ORIGIN_FORBIDDEN", "Request origin does not match this server.")
+        cookie = request.cookies.get(_GUEST_COOKIE)
+        request.state.guest_token = cookie if _valid_guest_token(cookie) else None
+        request.state.issue_guest_cookie = False
         response = await call_next(request)
+        if request.state.issue_guest_cookie and request.state.guest_token:
+            response.set_cookie(
+                _GUEST_COOKIE,
+                request.state.guest_token,
+                max_age=_GUEST_MAX_AGE,
+                httponly=True,
+                samesite="lax",
+                secure=request.url.scheme == "https",
+            )
         if request.url.path == "/":
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
@@ -380,11 +407,23 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     def current_user(request: Request) -> dict[str, Any] | None:
         return storage.session_user(request.cookies.get(_COOKIE))
 
-    def owner_key(user: dict | None = Depends(current_user)) -> str:
-        return f"user:{user['id']}" if user else "guest"
+    def ensure_guest_token(request: Request) -> str:
+        token = getattr(request.state, "guest_token", None)
+        if not _valid_guest_token(token):
+            token = secrets.token_urlsafe(32)
+            request.state.guest_token = token
+            request.state.issue_guest_cookie = True
+        return token
+
+    def owner_key(request: Request, user: dict | None = Depends(current_user)) -> str:
+        if user is not None:
+            return f"user:{user['id']}"
+        return _guest_owner_key(ensure_guest_token(request))
 
     @app.get("/", include_in_schema=False)
-    def home() -> FileResponse:
+    def home(request: Request) -> FileResponse:
+        if current_user(request) is None:
+            ensure_guest_token(request)
         return FileResponse(_STATIC / "index.html")
 
     @app.post("/api/auth/register", status_code=201)
@@ -517,6 +556,11 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     @app.post("/api/settings/profiles/{profile_id}/activate")
     def activate_profile(profile_id: str, owner: str = Depends(owner_key)):
         profile = storage.activate_profile(owner, profile_id)
+        return _public_profile(profile) if profile else _profile_not_found()
+
+    @app.get("/api/settings/profiles/{profile_id}")
+    def get_profile(profile_id: str, owner: str = Depends(owner_key)):
+        profile = storage.get_profile(owner, profile_id)
         return _public_profile(profile) if profile else _profile_not_found()
 
     @app.delete("/api/settings/profiles/{profile_id}", status_code=204)
