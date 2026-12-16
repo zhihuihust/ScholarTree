@@ -2,7 +2,24 @@
 
 **Hierarchical Evidence-Tree (HET) Deep-Research Agent with Hybrid RAG, FastMCP, and Qwen3-8B Two-Stage Post-Training (Zero-Truncation SFT + ORPO)**
 
+🔗 **Live Bilingual Web Demo**: [http://47.100.112.8](http://47.100.112.8) *(Click any **Featured Showcase** to explore the interactive SVG Evidence Tree & inline `[k]` citation-to-node provenance arcs immediately with zero setup, or supply your own API key in API Settings for live research!)*
+
 > **中文简介**：ScholarTree 是一个面向学术深度调研与长篇综述生成的多智能体系统。针对传统线性 ReAct Agent 在长链路检索中的 $O(N^2)$ 上下文膨胀与引用幻觉痛点，本项目基于 **LangGraph + FastMCP** 原生构建了支持**分支上下文隔离、观测用完即焚、后序跨论文表格对齐、四道零幻觉引文校验**的双向层级证据树（HET）引擎，配套 **1,585 篇 QASPER 全文混合检索（BM25 + BGE-M3 + RRF + BGE-Reranker-v2-m3）**、**中英双语实时流式 SVG 工作台**，并完成了单卡 RTX 5090 上的 **Qwen3-8B BF16 LoRA 零截断 SFT + ORPO 两阶段微调**与严格隔离四路消融评测。
+
+---
+
+## Interactive Web Workbench Preview
+
+| Bilingual Research Home (`中文 / EN`) | Live Evidence Tree & `[k]` Citation Provenance Arc (ZH) |
+| :---: | :---: |
+| ![ScholarTree Home](docs/assets/demo_home_zh.png) | ![ScholarTree Evidence Tree ZH](docs/assets/demo_workbench_zh.png) |
+
+<details>
+<summary><b>Click to view English Workbench Screenshot (RAPTOR & Self-RAG Showcase)</b></summary>
+
+![ScholarTree Evidence Tree EN](docs/assets/demo_workbench_en.png)
+
+</details>
 
 ---
 
