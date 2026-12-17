@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -12,7 +13,7 @@ from functools import cache, wraps
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import arxiv
 import httpx
@@ -35,6 +36,10 @@ _GRAPH_FIELDS = (
 _ROW_KEYS = ("benchmark", "paper_id", "method")
 _MIN_CHUNKS_FOR_RELEVANCE_CUTOFF = 100
 _ARXIV_ID = re.compile(r"(?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})", re.I)
+_FULLTEXT_MISS_UNTIL: dict[str, float] = {}
+_FULLTEXT_MISS_TTL_SECONDS = 300.0
+_FULLTEXT_MISS_LOCK = threading.Lock()
+_OPENALEX_HEADERS = {"User-Agent": "ScholarTree/1.0 (mailto:research@scholartree.local)"}
 _TABLE_TERMS = frozenset(
     (
         "accuracy benchmark comparison f1 metric metrics precision recall "
@@ -63,22 +68,140 @@ def _arxiv_id(paper_id: str) -> str:
     return re.sub(r"v\d+$", "", value, flags=re.I)
 
 
-def _download_fulltext(paper_id: str) -> list[dict[str, Any]]:
-    for endpoint, timeout, parse in (
-        (f"html/{paper_id}", 15.0, lambda response: html_chunks(response.text)),
-        (f"pdf/{paper_id}.pdf", 20.0, lambda response: pdf_chunks(response.content)),
-    ):
+def _arxiv_base_url() -> str:
+    base = os.getenv("SCHOLARTREE_ARXIV_BASE_URL") or "https://arxiv.org"
+    return base.strip().rstrip("/") or "https://arxiv.org"
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if math.isfinite(value) and value > 0 else default
+
+
+def _fetch_bounded(url: str, *, total_timeout: float, max_bytes: int) -> bytes | None:
+    deadline = time.monotonic() + total_timeout
+    result = None
+
+    def read() -> None:
+        nonlocal result
         try:
-            response = httpx.get(
-                f"https://arxiv.org/{endpoint}", timeout=timeout, follow_redirects=True
-            )
-            if response.status_code == 200 and (chunks := parse(response)):
+            with httpx.stream(
+                "GET",
+                url,
+                timeout=httpx.Timeout(min(8.0, total_timeout), connect=min(6.0, total_timeout)),
+                follow_redirects=True,
+                headers={"User-Agent": "ScholarTree/1.0"},
+            ) as response:
+                if response.status_code != 200 or time.monotonic() > deadline:
+                    return
+                try:
+                    content_length = int(response.headers.get("Content-Length", ""))
+                except ValueError:
+                    content_length = 0
+                if content_length > max_bytes:
+                    return
+                buf = bytearray()
+                for chunk in response.iter_bytes():
+                    if time.monotonic() > deadline:
+                        return
+                    if len(buf) + len(chunk) > max_bytes:
+                        logger.warning("Download exceeded %d byte limit for %s", max_bytes, url)
+                        return
+                    buf.extend(chunk)
+                result = bytes(buf) or None
+        except (httpx.HTTPError, httpx.InvalidURL, OSError):
+            result = None
+
+    # HTTPX timeouts apply to individual I/O operations. A blocked sync read
+    # can outlive our deadline, so let the worker close the stream when it resumes.
+    worker = threading.Thread(target=read, daemon=True)
+    worker.start()
+    worker.join(max(0.0, deadline - time.monotonic()))
+    if worker.is_alive() or time.monotonic() > deadline:
+        logger.warning("Download exceeded %.1fs wall-clock limit for %s", total_timeout, url)
+        return None
+    return result
+
+
+def _openalex_locations(item: dict[str, Any]) -> list[dict[str, Any]]:
+    locations = item.get("locations")
+    if not isinstance(locations, list):
+        return []
+    return [loc for loc in locations if isinstance(loc, dict)]
+
+
+def _openalex_oa_pdf_url(paper_id: str) -> str | None:
+    try:
+        response = httpx.get(
+            f"https://api.openalex.org/works/https://doi.org/10.48550/arXiv.{paper_id}",
+            params={"select": "open_access,locations"},
+            headers=_OPENALEX_HEADERS,
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    for loc in _openalex_locations(payload):
+        if _non_arxiv_http_url(loc.get("pdf_url")):
+            return loc["pdf_url"]
+    access = payload.get("open_access")
+    oa_url = access.get("oa_url") if isinstance(access, dict) else None
+    if _non_arxiv_http_url(oa_url):
+        parts = urlsplit(oa_url)
+        if re.search(r"\.pdf\b|/(?:pdf|full[-_]?text|download)\b", parts.path, re.I):
+            return oa_url
+    return None
+
+
+def _non_arxiv_http_url(url: Any) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+        return (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and not parts.hostname.rstrip(".").endswith("arxiv.org")
+        )
+    except ValueError:
+        return False
+
+
+def _download_pdf(url: str, timeout: float) -> list[dict[str, Any]]:
+    data = _fetch_bounded(url, total_timeout=timeout, max_bytes=10 * 1024 * 1024)
+    if data:
+        try:
+            return pdf_chunks(data)
+        except Exception as exc:
+            logger.warning("PDF could not be read for %s (%s)", url, type(exc).__name__)
+    return []
+
+
+def _download_fulltext(paper_id: str) -> list[dict[str, Any]]:
+    base = _arxiv_base_url()
+    html = _fetch_bounded(
+        f"{base}/html/{paper_id}",
+        total_timeout=_env_float("SCHOLARTREE_ARXIV_HTML_TIMEOUT", 12.0),
+        max_bytes=4 * 1024 * 1024,
+    )
+    if html:
+        try:
+            if chunks := html_chunks(html.decode("utf-8", errors="replace")):
                 return chunks
         except Exception as exc:
-            # An invalid upstream response (including a broken PDF) is a retrieval miss.
-            logger.warning(
-                "arXiv %s full text could not be read (%s)", endpoint, type(exc).__name__
-            )
+            logger.warning("arXiv HTML could not be read for %s (%s)", paper_id, type(exc).__name__)
+    pdf_timeout = _env_float("SCHOLARTREE_ARXIV_PDF_TIMEOUT", 22.0)
+    pdf_url = f"{base}/pdf/{paper_id}.pdf"
+    if chunks := _download_pdf(pdf_url, pdf_timeout):
+        return chunks
+    if (oa_pdf := _openalex_oa_pdf_url(paper_id)) and oa_pdf != pdf_url:
+        return _download_pdf(oa_pdf, 15.0)
     return []
 
 
@@ -126,9 +249,19 @@ def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list
     except (OSError, ValueError):
         chunks = []
     if not chunks:
+        with _FULLTEXT_MISS_LOCK:
+            if time.monotonic() < _FULLTEXT_MISS_UNTIL.get(paper_id, 0.0):
+                return unavailable
         chunks = _download_fulltext(paper_id)
         if not chunks:
+            with _FULLTEXT_MISS_LOCK:
+                now = time.monotonic()
+                for expired in [key for key, until in _FULLTEXT_MISS_UNTIL.items() if until <= now]:
+                    del _FULLTEXT_MISS_UNTIL[expired]
+                _FULLTEXT_MISS_UNTIL[paper_id] = now + _FULLTEXT_MISS_TTL_SECONDS
             return unavailable
+        with _FULLTEXT_MISS_LOCK:
+            _FULLTEXT_MISS_UNTIL.pop(paper_id, None)
         for chunk in chunks:
             chunk.update(
                 chunk_id=f"{paper_id}::fulltext_{chunk.pop('chunk_suffix')}",
@@ -150,6 +283,119 @@ def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list
 
         chunks.sort(key=score, reverse=True)
     return chunks[:top_k]
+
+
+def _reconstruct_openalex_abstract(inverted_index: Any) -> str:
+    if not isinstance(inverted_index, dict):
+        return ""
+    words = {}
+    for word, positions in inverted_index.items():
+        if not isinstance(word, str) or not isinstance(positions, list):
+            return ""
+        for position in positions:
+            if type(position) is not int or position < 0 or position in words:
+                return ""
+            words[position] = word
+    return " ".join(" ".join(words[position] for position in sorted(words)).split())
+
+
+def _extract_openalex_arxiv_id(item: dict[str, Any]) -> str:
+    doi = item.get("doi")
+    if isinstance(doi, str):
+        match = re.fullmatch(r"(?:https?://doi\.org/)?10\.48550/arxiv\.(.+)", doi.strip(), re.I)
+        if match and _ARXIV_ID.fullmatch(paper_id := _arxiv_id(match[1])):
+            return paper_id.casefold()
+
+    access = item.get("open_access")
+    urls = [access.get("oa_url")] if isinstance(access, dict) else []
+    locations = _openalex_locations(item)
+    primary = item.get("primary_location")
+    if isinstance(primary, dict):
+        locations.insert(0, primary)
+    for loc in locations:
+        urls.extend((loc.get("pdf_url"), loc.get("landing_page_url")))
+    for url in urls:
+        if not isinstance(url, str):
+            continue
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            continue
+        if parts.hostname not in {"arxiv.org", "www.arxiv.org", "export.arxiv.org"}:
+            continue
+        match = re.fullmatch(r"/(?:abs|pdf|html)/(.+?)/?", parts.path, re.I)
+        if match and _ARXIV_ID.fullmatch(paper_id := _arxiv_id(match[1])):
+            return paper_id.casefold()
+    return ""
+
+
+def _openalex_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    if max_results <= 0:
+        return []
+    try:
+        response = httpx.get(
+            "https://api.openalex.org/works",
+            params={
+                "search": query,
+                "per-page": min(max(max_results * 2, 10), 25),
+                "select": "id,doi,title,publication_year,abstract_inverted_index,"
+                "authorships,primary_location,open_access,locations",
+            },
+            headers=_OPENALEX_HEADERS,
+            timeout=8.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, OSError, ValueError):
+        return []
+    entries = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        return []
+    results = []
+    for item in entries:
+        if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+            continue
+        title = item["title"].strip()
+        abstract = _reconstruct_openalex_abstract(item.get("abstract_inverted_index"))
+        if not title or not abstract:
+            continue
+        arxiv_id = _extract_openalex_arxiv_id(item)
+        doi = item["doi"].strip() if isinstance(item.get("doi"), str) else ""
+        work_url = item["id"].strip() if isinstance(item.get("id"), str) else ""
+        paper_id = (
+            arxiv_id
+            or re.sub(r"^https?://doi\.org/", "", doi, flags=re.I)
+            or work_url.rstrip("/").rsplit("/", 1)[-1]
+        )
+        if not paper_id:
+            continue
+        authorships = item.get("authorships")
+        authors = []
+        if isinstance(authorships, list):
+            for authorship in authorships:
+                author = authorship.get("author") if isinstance(authorship, dict) else None
+                if isinstance(author, dict) and isinstance(author.get("display_name"), str):
+                    authors.append(author["display_name"])
+        year = item.get("publication_year")
+        year = year if type(year) is int else None
+        results.append(
+            {
+                "paper_id": paper_id,
+                "chunk_id": f"{paper_id}::abstract",
+                "chunk_type": "abstract",
+                "source": "arxiv" if arxiv_id else "openalex",
+                "title": title,
+                "abstract": abstract,
+                "content": f"{title}\n\n{abstract}",
+                "year": year,
+                "published_year": year,
+                "authors": authors,
+                "url": f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else (doi or work_url),
+            }
+        )
+        if len(results) >= max_results:
+            break
+    return results
 
 
 def _semantic_scholar_search(query: str, max_results: int) -> list[dict[str, Any]]:
@@ -287,13 +533,16 @@ _ARXIV_COOLDOWN_SECONDS = 300.0
 
 def _huggingface_papers_search(query: str, max_results: int) -> list[dict[str, Any]]:
     payload = None
-    for base in ("https://huggingface.co", "https://hf-mirror.com"):
+    endpoint = (os.getenv("HF_ENDPOINT") or "").strip().rstrip("/")
+    for base in dict.fromkeys((endpoint, "https://huggingface.co", "https://hf-mirror.com")):
+        if not base:
+            continue
         try:
             response = httpx.get(
                 f"{base}/api/papers/search",
                 params={"q": query},
                 headers={"User-Agent": "ScholarTree/1.0"},
-                timeout=8.0,
+                timeout=httpx.Timeout(6.0, connect=3.5),
                 follow_redirects=True,
             )
             response.raise_for_status()
@@ -352,9 +601,13 @@ def _bound_arxiv_timeout(client: Any, timeout: float = 10.0) -> None:
 
 def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, Any]]:
     """Search arXiv for papers by title, abstract, authors, or keywords."""
-    if not query.strip() or max_results <= 0:
+    query = query.strip()
+    if not query or max_results <= 0:
         return []
     global _LAST_ARXIV_AT, _ARXIV_CIRCUIT_OPEN_UNTIL
+    primary = (os.getenv("SCHOLARTREE_SEARCH_PRIMARY") or "arxiv").strip().casefold()
+    if primary == "openalex" and (results := _openalex_search(query, max_results)):
+        return results
     results = []
     if time.monotonic() >= _ARXIV_CIRCUIT_OPEN_UNTIL:
         try:
@@ -364,7 +617,7 @@ def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, A
                 num_retries=0,
             )
             _bound_arxiv_timeout(client, timeout=6.0)
-            search = arxiv.Search(query=query.strip(), max_results=max_results)
+            search = arxiv.Search(query=query, max_results=max_results)
             with _ARXIV_LOCK:
                 wait = 1.5 - (time.monotonic() - _LAST_ARXIV_AT)
                 if wait > 0:
@@ -393,13 +646,15 @@ def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, A
             logger.warning("arXiv metadata request ended early (%s)", type(exc).__name__)
             if not results:
                 _ARXIV_CIRCUIT_OPEN_UNTIL = time.monotonic() + _ARXIV_COOLDOWN_SECONDS
-    if not results:
-        results = _huggingface_papers_search(query.strip(), max_results)
-    if not results:
-        results = _semantic_scholar_search(query.strip(), max_results)
-    if not results:
-        results = _europe_pmc_search(query.strip(), max_results)
-    return results
+    if results:
+        return results
+    fallbacks = [_huggingface_papers_search, _semantic_scholar_search, _europe_pmc_search]
+    if primary != "openalex":
+        fallbacks.insert(0, _openalex_search)
+    for provider in fallbacks:
+        if results := provider(query, max_results):
+            return results
+    return []
 
 
 def get_citation_graph(paper_id: str, limit: int = 5) -> dict[str, Any]:

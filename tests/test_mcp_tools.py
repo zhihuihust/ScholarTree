@@ -1,6 +1,8 @@
 import asyncio
 import io
+from contextlib import nullcontext
 from datetime import datetime
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -31,6 +33,17 @@ def offline_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("EMBEDDING_BACKEND", "tfidf")
     monkeypatch.setenv("RERANKER_BACKEND", "lexical")
     monkeypatch.delenv("SEMANTIC_SCHOLAR_API_KEY", raising=False)
+    for name in (
+        "SCHOLARTREE_SEARCH_PRIMARY",
+        "SCHOLARTREE_ARXIV_BASE_URL",
+        "SCHOLARTREE_ARXIV_HTML_TIMEOUT",
+        "SCHOLARTREE_ARXIV_PDF_TIMEOUT",
+        "HF_ENDPOINT",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(scholar_server, "_FULLTEXT_MISS_UNTIL", {})
+    monkeypatch.setattr(scholar_server, "_ARXIV_CIRCUIT_OPEN_UNTIL", 0.0)
+    monkeypatch.setattr(scholar_server, "_LAST_ARXIV_AT", 0.0)
     scholar_server._get_retriever.cache_clear()
     yield
     scholar_server._get_retriever.cache_clear()
@@ -331,9 +344,21 @@ async def test_bus_rejects_unknown_modes_and_in_process_tools():
         await MCPToolBus().call_tool("unknown", {})
 
 
-def test_arxiv_html_fulltext_ranks_and_reuses_citable_cache(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("mirror", "base", "timeout"),
+    [
+        (None, "https://arxiv.org", 12.0),
+        (" https://mirror.example/arxiv/ ", "https://mirror.example/arxiv", 2.5),
+    ],
+)
+def test_arxiv_html_fulltext_ranks_and_reuses_citable_cache(
+    monkeypatch, tmp_path, mirror, base, timeout
+):
     cache = tmp_path / "arxiv"
     monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_DIR", str(cache))
+    if mirror:
+        monkeypatch.setenv("SCHOLARTREE_ARXIV_BASE_URL", mirror)
+        monkeypatch.setenv("SCHOLARTREE_ARXIV_HTML_TIMEOUT", str(timeout))
     html = """
         <meta name="citation_title" content="Real ECG article">
         <article>
@@ -355,8 +380,8 @@ def test_arxiv_html_fulltext_ranks_and_reuses_citable_cache(monkeypatch, tmp_pat
           </figure>
         </article>
     """
-    get = Mock(return_value=httpx.Response(200, text=html))
-    monkeypatch.setattr(scholar_server.httpx, "get", get)
+    stream = Mock(return_value=nullcontext(httpx.Response(200, text=html)))
+    monkeypatch.setattr(scholar_server.httpx, "stream", stream)
     (hit,) = scholar_server.fetch_arxiv_fulltext("arXiv:2610.01234v2", "F1 metrics", 1)
     assert hit["chunk_id"] == "2610.01234::fulltext_table_1"
     assert hit["url"] == "https://arxiv.org/abs/2610.01234"
@@ -368,14 +393,16 @@ def test_arxiv_html_fulltext_ranks_and_reuses_citable_cache(monkeypatch, tmp_pat
     cached = scholar_server.fetch_arxiv_fulltext("https://arxiv.org/pdf/2610.01234v3.pdf")
     assert cached[0]["content"] == "We study wearable signals."
     assert any("| CNN | 88 |" in chunk["content"] for chunk in cached)
-    get.assert_called_once_with(
-        "https://arxiv.org/html/2610.01234", timeout=15.0, follow_redirects=True
+    stream.assert_called_once_with(
+        "GET",
+        f"{base}/html/2610.01234",
+        timeout=httpx.Timeout(min(8.0, timeout), connect=min(6.0, timeout)),
+        follow_redirects=True,
+        headers={"User-Agent": "ScholarTree/1.0"},
     )
 
 
-def test_arxiv_pdf_fallback_and_graceful_miss(monkeypatch, tmp_path):
-    cache = tmp_path / "arxiv"
-    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_DIR", str(cache))
+def _pdf_with_text(*phrases):
     writer = PdfWriter()
     font = DictionaryObject(
         {
@@ -384,7 +411,7 @@ def test_arxiv_pdf_fallback_and_graceful_miss(monkeypatch, tmp_path):
             NameObject("/BaseFont"): NameObject("/Helvetica"),
         }
     )
-    for phrase in ("Introduction to waves", "Accuracy on held-out signals was 91 percent"):
+    for phrase in phrases:
         page = writer.add_blank_page(width=300, height=300)
         page[NameObject("/Resources")] = DictionaryObject(
             {
@@ -396,21 +423,234 @@ def test_arxiv_pdf_fallback_and_graceful_miss(monkeypatch, tmp_path):
         page[NameObject("/Contents")] = stream
     output = io.BytesIO()
     writer.write(output)
-    get = Mock(
+    return output.getvalue()
+
+
+def test_arxiv_pdf_fallback_and_graceful_miss(monkeypatch, tmp_path):
+    cache = tmp_path / "arxiv"
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_DIR", str(cache))
+    pdf = _pdf_with_text("Introduction to waves", "Accuracy on held-out signals was 91 percent")
+    stream = Mock(
         side_effect=[
-            httpx.Response(200, text="<html><p>Article is unavailable.</p></html>"),
-            httpx.Response(200, content=output.getvalue()),
+            nullcontext(httpx.Response(200, text="<html><p>Article is unavailable.</p></html>")),
+            nullcontext(httpx.Response(200, content=pdf)),
             httpx.ConnectError("offline"),
-            httpx.Response(200, content=b"invalid PDF"),
+            nullcontext(httpx.Response(200, content=b"invalid PDF")),
         ]
     )
-    monkeypatch.setattr(scholar_server.httpx, "get", get)
+    monkeypatch.setattr(scholar_server.httpx, "stream", stream)
+    monkeypatch.setattr(scholar_server, "_openalex_oa_pdf_url", lambda _: None)
     (hit,) = scholar_server.fetch_arxiv_fulltext("2610.01234", "accuracy held-out", 1)
     assert hit["chunk_id"] == "2610.01234::fulltext_p2_c1"
     assert hit["section"] == "Page 2" and "91 percent" in hit["content"]
-    assert get.call_args.args[0] == "https://arxiv.org/pdf/2610.01234.pdf"
+    assert stream.call_args.args == ("GET", "https://arxiv.org/pdf/2610.01234.pdf")
     assert scholar_server.fetch_arxiv_fulltext("2610.01235")[0]["error"] == "fulltext_unavailable"
     assert not (cache / "2610.01235.json").exists()
     assert scholar_server.fetch_arxiv_fulltext("2610.01236", top_k=0) == []
     assert scholar_server.fetch_arxiv_fulltext("") == []
-    assert get.call_count == 4
+    assert stream.call_count == 4
+
+
+def test_bounded_fetch_returns_while_stream_is_blocked(monkeypatch, caplog):
+    release = Event()
+    entered = Event()
+    closed = Event()
+
+    def chunks():
+        entered.set()
+        # A safety timeout keeps an implementation regression from hanging the test.
+        release.wait(2)
+        yield b"late bytes"
+
+    response = SimpleNamespace(status_code=200, headers={}, iter_bytes=chunks)
+
+    class Stream(nullcontext):
+        def __exit__(self, *args):
+            closed.set()
+
+    monkeypatch.setattr(httpx, "stream", Mock(return_value=Stream(response)))
+    try:
+        assert scholar_server._fetch_bounded(
+            "https://example.org/slow", total_timeout=0.1, max_bytes=100
+        ) is None
+        assert entered.is_set()
+        assert not closed.is_set()
+        assert "Download exceeded 0.1s wall-clock limit" in caplog.text
+    finally:
+        release.set()
+        assert closed.wait(2)
+
+
+@pytest.mark.parametrize("headers", [{}, {"Content-Length": "invalid"}, {"Content-Length": "5"}])
+def test_bounded_fetch_aborts_on_byte_limit(monkeypatch, headers):
+    def chunks():
+        yield b"123"
+        yield b"45"
+        pytest.fail("read continued beyond byte cap")
+
+    read = Mock(side_effect=chunks)
+    response = SimpleNamespace(status_code=200, headers=headers, iter_bytes=read)
+    monkeypatch.setattr(httpx, "stream", Mock(return_value=nullcontext(response)))
+    assert scholar_server._fetch_bounded(
+        "https://example.org/large", total_timeout=2.0, max_bytes=4
+    ) is None
+    assert read.call_count == (0 if headers.get("Content-Length") == "5" else 1)
+
+
+@pytest.mark.parametrize("raw", [None, "", "-1", "0", "invalid", "nan", "inf"])
+def test_arxiv_timeout_defaults_to_finite_positive_value(monkeypatch, raw):
+    if raw is not None:
+        monkeypatch.setenv("SCHOLARTREE_ARXIV_HTML_TIMEOUT", raw)
+    assert scholar_server._env_float("SCHOLARTREE_ARXIV_HTML_TIMEOUT", 12.0) == 12.0
+
+
+def test_arxiv_fulltext_miss_skips_duplicate_and_expires(monkeypatch):
+    chunk = {
+        "chunk_suffix": "1",
+        "chunk_type": "text",
+        "section": "Intro",
+        "title": "Recovered paper",
+        "content": "Recovered text",
+    }
+    download = Mock(side_effect=[[], [chunk]])
+    clock = Mock(return_value=100.0)
+    monkeypatch.setattr(scholar_server, "time", SimpleNamespace(monotonic=clock))
+    monkeypatch.setattr(scholar_server, "_download_fulltext", download)
+    paper_id = "2610.01235"
+    miss = scholar_server.fetch_arxiv_fulltext(paper_id)
+    assert miss[0]["error"] == "fulltext_unavailable"
+    assert scholar_server._FULLTEXT_MISS_UNTIL[paper_id] == 400.0
+    assert scholar_server.fetch_arxiv_fulltext(f"arXiv:{paper_id}v2") == miss
+    download.assert_called_once_with(paper_id)
+    clock.return_value = 400.0
+    assert scholar_server.fetch_arxiv_fulltext(paper_id)[0]["content"] == "Recovered text"
+    assert download.call_count == 2
+    assert paper_id not in scholar_server._FULLTEXT_MISS_UNTIL
+
+
+def test_openalex_primary_search_maps_abstracts_and_ids(monkeypatch):
+    url = "https://api.openalex.org/works"
+    work = {
+        "id": "https://openalex.org/W12345",
+        "doi": "https://doi.org/10.48550/ArXiv.2610.01234v2",
+        "title": " Research ",
+        "publication_year": 2026,
+        "abstract_inverted_index": {"waves.": [2], "We": [0], "study": [1]},
+        "authorships": [{"author": {"display_name": "Author One"}}, {"author": None}],
+    }
+    entries = [
+        dict(work, abstract_inverted_index={"invalid": [None]}),
+        work,
+        dict(work, doi=None, locations=[{"pdf_url": "https://arxiv.org/pdf/2610.01235v3.pdf"}]),
+        dict(work, doi="https://doi.org/10.1000/example"),
+        dict(work, doi=None),
+    ]
+    response = httpx.Response(200, request=httpx.Request("GET", url), json={"results": entries})
+    get = Mock(return_value=response)
+    arxiv_client = Mock()
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(arxiv, "Client", arxiv_client)
+    monkeypatch.setenv("SCHOLARTREE_SEARCH_PRIMARY", " OpenAlex ")
+    results = scholar_server.search_arxiv_metadata(" waves ", 4)
+    arxiv_client.assert_not_called()
+    assert get.call_args.args == (url,)
+    assert get.call_args.kwargs["params"]["search"] == "waves"
+    assert get.call_args.kwargs["params"]["per-page"] == 10
+    assert get.call_args.kwargs["timeout"] == 8.0
+    assert results[0] == {
+        "paper_id": "2610.01234",
+        "chunk_id": "2610.01234::abstract",
+        "chunk_type": "abstract",
+        "source": "arxiv",
+        "title": "Research",
+        "abstract": "We study waves.",
+        "content": "Research\n\nWe study waves.",
+        "year": 2026,
+        "published_year": 2026,
+        "authors": ["Author One"],
+        "url": "https://arxiv.org/abs/2610.01234",
+    }
+    assert [hit["paper_id"] for hit in results[1:]] == ["2610.01235", "10.1000/example", "W12345"]
+    assert results[2]["source"] == "openalex"
+    assert results[3]["url"] == "https://openalex.org/W12345"
+    assert len(scholar_server._openalex_search("waves", 1)) == 1
+
+
+@pytest.mark.parametrize("primary", ["arxiv", "openalex"])
+def test_metadata_fallback_order(monkeypatch, primary):
+    monkeypatch.setenv("SCHOLARTREE_SEARCH_PRIMARY", primary)
+    calls = Mock()
+    calls.arxiv.return_value = iter(())
+    calls.openalex.return_value = []
+    calls.huggingface.return_value = []
+    calls.semantic.return_value = []
+    calls.europe.return_value = [{"paper_id": "last"}]
+    monkeypatch.setattr(arxiv, "Client", Mock(return_value=SimpleNamespace(results=calls.arxiv)))
+    for name, provider in (
+        ("_openalex_search", calls.openalex),
+        ("_huggingface_papers_search", calls.huggingface),
+        ("_semantic_scholar_search", calls.semantic),
+        ("_europe_pmc_search", calls.europe),
+    ):
+        monkeypatch.setattr(scholar_server, name, provider)
+    assert scholar_server.search_arxiv_metadata("waves") == [{"paper_id": "last"}]
+    expected = ["arxiv", "openalex"] if primary == "arxiv" else ["openalex", "arxiv"]
+    expected += ["huggingface", "semantic", "europe"]
+    assert [entry[0] for entry in calls.mock_calls] == expected
+
+
+def test_huggingface_prioritizes_configured_endpoint_without_retrying_it(monkeypatch):
+    monkeypatch.setenv("HF_ENDPOINT", " https://hf-mirror.com/ ")
+    get = Mock(side_effect=httpx.ConnectTimeout("offline"))
+    monkeypatch.setattr(httpx, "get", get)
+    assert scholar_server._huggingface_papers_search("waves", 2) == []
+    assert [call.args[0] for call in get.call_args_list] == [
+        "https://hf-mirror.com/api/papers/search",
+        "https://huggingface.co/api/papers/search",
+    ]
+    assert all(
+        call.kwargs["timeout"] == httpx.Timeout(6.0, connect=3.5) for call in get.call_args_list
+    )
+
+
+def test_openalex_oa_pdf_fallback_parses_non_arxiv_fulltext(monkeypatch):
+    paper_id = "2610.01234"
+    work_url = f"https://api.openalex.org/works/https://doi.org/10.48550/arXiv.{paper_id}"
+    pdf_url = "https://repository.example/download/123"
+    get = Mock(
+        return_value=httpx.Response(
+            200,
+            request=httpx.Request("GET", work_url),
+            json={
+                "open_access": {"oa_url": "https://other.example/article.pdf"},
+                "locations": [
+                    {"pdf_url": f"https://export.arxiv.org/pdf/{paper_id}"},
+                    {"pdf_url": pdf_url},
+                ],
+            },
+        )
+    )
+    pdf = _pdf_with_text("Evidence from the repository.")
+    stream = Mock(
+        side_effect=[
+            nullcontext(httpx.Response(404)),
+            nullcontext(httpx.Response(404)),
+            nullcontext(httpx.Response(200, content=pdf)),
+        ]
+    )
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(httpx, "stream", stream)
+    (hit,) = scholar_server.fetch_arxiv_fulltext(paper_id, top_k=1)
+    assert hit["content"] == "Evidence from the repository."
+    assert hit["url"] == f"https://arxiv.org/abs/{paper_id}"
+    get.assert_called_once_with(
+        work_url,
+        params={"select": "open_access,locations"},
+        headers={"User-Agent": "ScholarTree/1.0 (mailto:research@scholartree.local)"},
+        timeout=5.0,
+    )
+    assert [call.args[1] for call in stream.call_args_list] == [
+        f"https://arxiv.org/html/{paper_id}",
+        f"https://arxiv.org/pdf/{paper_id}.pdf",
+        pdf_url,
+    ]
