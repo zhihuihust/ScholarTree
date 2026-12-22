@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 from contextlib import nullcontext
 from datetime import datetime
 from threading import Event
@@ -16,6 +17,7 @@ from scholartree.mcp_server import scholar_server
 from scholartree.mcp_server.client import MCPToolBus
 from scholartree.rag.chunker import DocumentChunk
 from scholartree.rag.hybrid_retriever import HybridRetriever
+from scholartree.rag.lru_cache import LRUPaperCache
 
 TOOLS = {
     "search_arxiv_metadata",
@@ -38,6 +40,10 @@ def offline_settings(tmp_path, monkeypatch):
         "SCHOLARTREE_ARXIV_BASE_URL",
         "SCHOLARTREE_ARXIV_HTML_TIMEOUT",
         "SCHOLARTREE_ARXIV_PDF_TIMEOUT",
+        "SCHOLARTREE_ARXIV_CACHE_DIR",
+        "SCHOLARTREE_ARXIV_CACHE_MAX_PAPERS",
+        "SCHOLARTREE_ARXIV_CACHE_MAX_MB",
+        "SCHOLARTREE_ENABLE_CACHE_SEARCH",
         "HF_ENDPOINT",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -194,18 +200,161 @@ def test_configured_hybrid_tool_applies_cutoff_at_100_chunks(tmp_path):
             "content": "Question answering with document retrieval.",
         }
     )
-    noise_chunks = [noise.model_copy(update={"chunk_id": f"noise-{i}"}) for i in range(98)]
-    assert retriever.index_chunks([relevant, *noise_chunks]) == 99
+    weak = noise.model_copy(update={"chunk_id": "weak", "content": "Question classification."})
+    noise_chunks = [noise.model_copy(update={"chunk_id": f"noise-{i}"}) for i in range(97)]
+    assert retriever.index_chunks([relevant, weak, *noise_chunks]) == 99
 
     off_topic = "LLM agent memory"
     hits = scholar_server.hybrid_search_fulltext(off_topic, top_k=2)
     assert [hit["rerank_score"] for hit in hits] == [0.0, 0.0]
+    hits = scholar_server.hybrid_search_fulltext("question answering", top_k=2)
+    assert [hit["chunk_id"] for hit in hits] == ["relevant", "weak"]
 
     retriever.index_chunks([noise])
     assert retriever.chunk_count == 100
     assert scholar_server.hybrid_search_fulltext(off_topic, top_k=2) == []
     hits = scholar_server.hybrid_search_fulltext("question answering", top_k=2)
     assert [hit["chunk_id"] for hit in hits] == ["relevant"]
+
+
+def _cached_chunk(paper_id, content="waveform retrieval", **overrides):
+    return {
+        "paper_id": paper_id,
+        "chunk_id": f"{paper_id}::chunk",
+        "title": "Cached paper",
+        "section": "Results",
+        "chunk_type": "text",
+        "content": content,
+        **overrides,
+    }
+
+
+def test_lru_cache_recency_and_search_refresh(tmp_path, monkeypatch):
+    clock = Mock(side_effect=range(1, 10))
+    monkeypatch.setattr("scholartree.rag.lru_cache.time", SimpleNamespace(time=clock))
+    directory = tmp_path / "cache"
+    cache = LRUPaperCache(directory, max_papers=2)
+    assert cache.stats() == {"papers": 0, "bytes": 0}
+    assert cache.get("a") is None
+    assert cache.search("waveform") == []
+    assert not directory.exists()
+
+    a = [_cached_chunk("a")]
+    assert cache.put("a", a) == []
+    cache.put("b", [_cached_chunk("b", "unrelated")])
+    assert cache.get("a") == a
+    assert cache.put("c", [_cached_chunk("c", "unrelated")]) == ["b"]
+    assert not (directory / "b.json").exists()
+
+    (hit,) = cache.search("waveform retrieval", adaptive=True)
+    assert (hit["paper_id"], hit["source"], hit["rerank_score"]) == ("a", "arxiv_cache", 1.0)
+    assert hit["bm25_rank"] is hit["dense_rank"] is None
+    assert cache.put("d", [_cached_chunk("d")]) == ["c"]
+    assert cache.stats() == {
+        "papers": 2,
+        "bytes": sum((directory / f"{key}.json").stat().st_size for key in ("a", "d")),
+    }
+
+
+def test_lru_cache_byte_limit_and_oversized_paper(tmp_path):
+    cache = LRUPaperCache(tmp_path)
+    cache.put("a", [_cached_chunk("a")])
+    size = cache.stats()["bytes"]
+    bounded = LRUPaperCache(tmp_path, max_bytes=size * 2)
+    bounded.put("b", [_cached_chunk("b")])
+    assert bounded.put("c", [_cached_chunk("c")]) == ["a"]
+    assert not (tmp_path / "a.json").exists()
+    assert bounded.stats() == {"papers": 2, "bytes": size * 2}
+    assert set(bounded.put("d", [_cached_chunk("d", "large" * size)])) == {"b", "c"}
+    assert bounded.stats()["papers"] == 1
+    assert bounded.stats()["bytes"] > bounded.max_bytes
+    assert sorted(path.name for path in tmp_path.glob("[!.]*.json")) == ["d.json"]
+
+
+def test_lru_cache_adaptive_search_and_environment_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_MAX_PAPERS", "2")
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_MAX_MB", "0.5")
+    cache = LRUPaperCache.from_env()
+    assert (cache.max_papers, cache.max_bytes) == (2, 512 * 1024)
+    cache.put("a", [_cached_chunk("a", "waveform retrieval")])
+    cache.put("b", [_cached_chunk("b", "retrieval")])
+    fixed = cache.search("waveform retrieval")
+    assert [hit["rerank_score"] for hit in fixed] == [1.0, 0.5]
+    assert cache.search("waveform retrieval", adaptive=True) == fixed[:1]
+
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_MAX_PAPERS", "-2")
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_MAX_MB", "nan")
+    defaults = LRUPaperCache.from_env()
+    assert (defaults.max_papers, defaults.max_bytes) == (300, 200 * 1024 * 1024)
+
+
+def test_lru_cache_adopts_legacy_files_and_drops_stale_entries(tmp_path):
+    legacy = [_cached_chunk("hep-th/9901001")]
+    path = tmp_path / "hep-th_9901001.json"
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    cache = LRUPaperCache(tmp_path)
+    assert cache.stats() == {"papers": 1, "bytes": path.stat().st_size}
+    assert cache.get("hep-th/9901001") == legacy
+    manifest = tmp_path / ".lru_index.json"
+    assert json.loads(manifest.read_text())["entries"]["hep-th/9901001"]["filename"] == path.name
+    path.unlink()
+    assert cache.stats() == {"papers": 0, "bytes": 0}
+    assert json.loads(manifest.read_text()) == {"entries": {}}
+    path.write_text("invalid json", encoding="utf-8")
+    assert cache.get("hep-th/9901001") is None
+    assert cache.search("waveform") == []
+    bounded = LRUPaperCache(tmp_path, max_papers=1)
+    assert bounded.put("hep-th/9901001", legacy) == []
+    assert bounded.stats()["papers"] == 1
+    assert bounded.get("hep-th/9901001") == legacy
+
+
+def test_hybrid_tool_merges_cache_and_preserves_static_duplicate(tmp_path, monkeypatch):
+    cache = LRUPaperCache.from_env()
+    static_chunk = DocumentChunk(**_cached_chunk("static", "waveform retrieval"))
+    retriever = HybridRetriever(tmp_path / "index")
+    retriever.index_chunks([static_chunk])
+    cache.put("static", [_cached_chunk("static", "waveform retrieval cached duplicate")])
+    cache.put("hot", [_cached_chunk("hot", "waveform retrieval")])
+    hits = scholar_server.hybrid_search_fulltext("waveform retrieval", top_k=2)
+    assert [hit["paper_id"] for hit in hits] == ["hot", "static"]
+    assert hits[0]["source"] == "arxiv_cache"
+    assert hits[1]["content"] == static_chunk.content
+    assert hits[1]["rrf_score"] > 0
+    assert len(scholar_server.search_local_index(retriever, "waveform retrieval", top_k=2)) == 1
+    monkeypatch.setenv("SCHOLARTREE_ENABLE_CACHE_SEARCH", "0")
+    assert scholar_server.hybrid_search_fulltext("waveform retrieval", top_k=2) == [hits[1]]
+
+
+def test_arxiv_fulltext_zero_overlap_surfaces_tables_and_bookends(monkeypatch):
+    sections = [
+        ("Abstract", "text"),
+        ("Methods", "text"),
+        ("Results", "text"),
+        ("Table 1", "table"),
+        ("Table 2", "table"),
+        ("Table 3", "table"),
+        ("Conclusion", "text"),
+    ]
+    download = Mock(return_value=[
+        {
+            "chunk_suffix": str(index),
+            "title": "Paper",
+            "section": section,
+            "chunk_type": kind,
+            "content": "Paper content",
+        }
+        for index, (section, kind) in enumerate(sections)
+    ])
+    monkeypatch.setattr(scholar_server, "_download_fulltext", download)
+    hits = scholar_server.fetch_arxiv_fulltext("2610.01234", "xyzzy", top_k=5)
+    assert [hit["section"] for hit in hits] == [
+        "Table 1", "Table 2", "Abstract", "Conclusion", "Methods"
+    ]
+    cached = scholar_server.fetch_arxiv_fulltext("2610.01234", "xyzzy", top_k=5)
+    assert cached == hits
+    download.assert_called_once_with("2610.01234")
 
 
 def test_reconcile_tables_groups_deduplicates_and_preserves_conflicts():

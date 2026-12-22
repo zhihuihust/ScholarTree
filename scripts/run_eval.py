@@ -98,12 +98,17 @@ async def evaluate(
             async with semaphore:
                 topic, language = entry["topic"], entry["language"]
                 options = dict(llm_client=client, tool_bus=bus, language=language)
+                het_options = (
+                    {**options, "enable_blackboard": False}
+                    if qwen_client is not None
+                    else options
+                )
                 flat = await run_flat_baseline(topic, **options)
-                het = await run_scholartree(topic, **options)
+                het = await run_scholartree(topic, **het_options)
                 row = {**entry, "flat": flat, "het": het.model_dump(mode="json")}
                 if qwen_client is not None:
                     qwen = await run_scholartree(
-                        topic, **options, controller_llm_client=qwen_client
+                        topic, **het_options, controller_llm_client=qwen_client
                     )
                     row["het_qwen"] = qwen.model_dump(mode="json")
                 for mode in modes:

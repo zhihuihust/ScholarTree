@@ -46,6 +46,49 @@ def json_text(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _top_branch_id(tree: HETTree, node_id: str) -> str:
+    node = tree.nodes[node_id]
+    while node.parent_id is not None and node.parent_id != tree.root_id:
+        node = tree.nodes[node.parent_id]
+    return node.node_id
+
+
+def build_blackboard(
+    tree: HETTree,
+    node_id: str,
+    *,
+    notes: list[str] | None = None,
+    max_chars: int = 800,
+) -> str:
+    """Give the controller a compact global index without exposing raw observations."""
+    if len(tree.nodes) <= 1 and not notes:
+        return ""
+    current_branch = _top_branch_id(tree, node_id)
+    lines = ["Tree outline:"]
+    for node in tree.nodes.values():
+        current = " (current)" if node.node_id == node_id else ""
+        lines.append(f"- {node.node_id} [{node.status}]{current}: {node.sub_topic[:55]}")
+    if node_id != tree.root_id:
+        papers = dict.fromkeys(
+            item.paper_id
+            for node in tree.nodes.values()
+            if _top_branch_id(tree, node.node_id) != current_branch
+            for item in node.evidence_e
+        )
+        if papers:
+            lines.extend([
+                "Papers already covered in other branches:", ", ".join(list(papers)[:15])
+            ])
+    if notes:
+        lines.extend(["Reflection notes:", *(f"- {note}" for note in notes[:4])])
+    board = "\n".join(lines)
+    if len(board) > max_chars:
+        if max_chars <= 3:
+            return "..."[: max(0, max_chars)]
+        return board[: max_chars - 3].rstrip() + "..."
+    return board
+
+
 def parse_json(raw: str) -> Any:
     cleaned = re.sub(r"<think>[\s\S]*?</think>\s*", "", raw.strip(), flags=re.IGNORECASE).strip()
     fenced = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned, re.IGNORECASE)
@@ -251,19 +294,14 @@ def action_instructions(descriptions: list[dict[str, Any]], *, hierarchical: boo
     discovery = (
         "Plan depth and breadth across the whole survey by technical importance and complexity. "
         "When calling SplitSubTopics, include sub_topic_scopes in the same order and length as "
-        "sub_topics. Mark genuinely broad, multi-paradigm technical pillars as core. Mark narrow, "
-        "concrete, or auxiliary topics such as evaluation benchmarks, safety or privacy side "
-        "topics, or single mechanisms as focused. Research focused branches directly as "
-        "full-text leaves, even when their siblings merit further splitting. "
-        "For core nodes at depth 1 or deeper, run a targeted literature lookup before deciding "
-        f"to split. Split only when the retrieved literature reveals 2 to {MAX_SPLIT_CHILDREN} "
-        "genuinely distinct, substantial technical sub-paradigms and the remaining budget shared "
-        "across active frontier siblings justifies it. Otherwise research the node as a leaf "
-        "with fetch_arxiv_fulltext. Let the topic and evidence determine how many children to "
-        "open within the available slots. Use 2 children for binary contrasts, orthogonal "
-        "trade-offs, or focused drill-downs. Use 3 or 4 children only when the evidence warrants "
-        "them. Reserve depth-3 drill-downs for the richest core mechanisms. A focused, asymmetric "
-        "tree can finish well below the node limit. "
+        "sub_topics: mark broad technical pillars as core, and narrow, concrete, or auxiliary "
+        "topics (such as evaluation benchmarks, side topics, or single mechanisms) as focused. "
+        "Research focused branches directly as full-text leaves, even when their siblings merit "
+        "further splitting. For core nodes at depth 1 or deeper, run a targeted literature lookup "
+        f"first, then split into 2 to {MAX_SPLIT_CHILDREN} distinct sub-topics when the retrieved "
+        "literature spans multiple sub-directions, or research as a leaf when already focused. "
+        "Let the topic and evidence determine how many children to open within the available "
+        "slots. "
         if hierarchical
         else ""
     )
@@ -310,6 +348,9 @@ class HETController:
         max_nodes: int = 12,
         recorder: TrajectoryRecorder | None = None,
         language: Literal["zh", "en"] = "en",
+        *,
+        enable_blackboard: bool = False,
+        blackboard_notes: list[str] | None = None,
     ) -> None:
         if max_depth < 0 or max_tool_calls_per_node < 0 or max_nodes < 1:
             raise ValueError("Depth and tool limits must be non-negative and max_nodes positive.")
@@ -319,6 +360,8 @@ class HETController:
         self.max_tool_calls_per_node = max_tool_calls_per_node
         self.max_nodes = max_nodes
         self.recorder = recorder
+        self.enable_blackboard = enable_blackboard
+        self.blackboard_notes = blackboard_notes
         self.instructions = action_instructions(tool_descriptions)
         if language == "zh":
             self.instructions += (
@@ -343,7 +386,7 @@ class HETController:
             actions.insert(0, "ToolCall")
             if slots >= 2:
                 actions.append("SplitSubTopics")
-        return [
+        messages = [
             {
                 "role": "system",
                 "content": (
@@ -359,6 +402,14 @@ class HETController:
             },
             {"role": "user", "content": json_text(tree.get_isolated_context(node_id))},
         ]
+        if self.enable_blackboard:
+            board = build_blackboard(tree, node_id, notes=self.blackboard_notes)
+            if board:
+                messages[0]["content"] += (
+                    "\n\nGlobal index blackboard (avoid duplicating sibling/uncle branches):\n"
+                    + board
+                )
+        return messages
 
     async def decide(
         self, tree: HETTree, node_id: str, *, usage: dict[str, int] | None = None

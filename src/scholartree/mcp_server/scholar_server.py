@@ -11,7 +11,6 @@ import time
 from collections.abc import Callable
 from functools import cache, wraps
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -23,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 from scholartree.config import EmbeddingBackend, RerankerBackend, Settings
 from scholartree.rag.chunker import chunk_paper, load_sample_papers
 from scholartree.rag.hybrid_retriever import HybridRetriever, _tokens, local_index_lock
+from scholartree.rag.lru_cache import LRUPaperCache
 
 from .arxiv_fulltext import html_chunks, pdf_chunks
 
@@ -205,24 +205,6 @@ def _download_fulltext(paper_id: str) -> list[dict[str, Any]]:
     return []
 
 
-def _cache_fulltext(path: Path, chunks: list[dict[str, Any]]) -> None:
-    temp_path = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as out:
-            temp_path = Path(out.name)
-            json.dump(chunks, out, ensure_ascii=False)
-        temp_path.replace(path)
-    except OSError:
-        logger.warning("Could not write the arXiv full-text cache")
-    finally:
-        if temp_path is not None and temp_path.exists():
-            try:
-                temp_path.unlink()
-            except OSError:
-                logger.warning("Could not remove temporary arXiv cache file")
-
-
 def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list[dict[str, Any]]:
     """Fetch ranked sections or tables from an arXiv article, with per-page PDF fallback."""
     paper_id = _arxiv_id(paper_id).casefold()
@@ -232,21 +214,11 @@ def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list
     unavailable = [{"paper_id": paper_id, "error": "fulltext_unavailable", "url": url}]
     if not _ARXIV_ID.fullmatch(paper_id):
         return unavailable
-    path = Path(os.getenv("SCHOLARTREE_ARXIV_CACHE_DIR", "data/arxiv_cache"))
-    path /= f"{paper_id.replace('/', '_')}.json"
+    cache = LRUPaperCache.from_env()
     try:
-        chunks = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(chunks, list) or not all(
-            isinstance(chunk, dict)
-            and chunk.get("paper_id") == paper_id
-            and all(
-                isinstance(chunk.get(key), str)
-                for key in ("chunk_id", "section", "chunk_type", "content")
-            )
-            for chunk in chunks
-        ):
-            chunks = []
-    except (OSError, ValueError):
+        chunks = cache.get(paper_id) or []
+    except OSError:
+        logger.warning("Could not read the arXiv full-text cache")
         chunks = []
     if not chunks:
         with _FULLTEXT_MISS_LOCK:
@@ -270,9 +242,12 @@ def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list
                 source="arxiv_fulltext",
                 url=url,
             )
-        _cache_fulltext(path, chunks)
+        try:
+            cache.put(paper_id, chunks)
+        except OSError:
+            logger.warning("Could not write the arXiv full-text cache")
     terms = set(_tokens(query))
-    if terms:
+    if query.strip():
         table_query = bool(terms & _TABLE_TERMS) or any(term in query for term in _TABLE_TERMS_ZH)
 
         def score(chunk: dict[str, Any]) -> float:
@@ -281,7 +256,16 @@ def fetch_arxiv_fulltext(paper_id: str, query: str = "", top_k: int = 5) -> list
             overlap = len(terms & body) + 0.5 * len(terms & headings)
             return overlap + (1.5 if table_query and chunk["chunk_type"] == "table" else 0)
 
-        chunks.sort(key=score, reverse=True)
+        ranked = [(score(chunk), index, chunk) for index, chunk in enumerate(chunks)]
+        if max(item[0] for item in ranked) > 0:
+            ranked.sort(key=lambda item: (-item[0], item[1]))
+            chunks = [chunk for _, _, chunk in ranked]
+        else:
+            tables = [chunk for chunk in chunks if chunk["chunk_type"] == "table"][:2]
+            ordered = {}
+            for chunk in [*tables, chunks[0], chunks[-1], *chunks]:
+                ordered.setdefault(chunk["chunk_id"], chunk)
+            chunks = list(ordered.values())
     return chunks[:top_k]
 
 
@@ -723,6 +707,12 @@ def hybrid_search_fulltext(query: str, top_k: int = 5) -> list[dict[str, Any]]:
     return _search_configured_local_index(query, top_k)
 
 
+def _cache_search_enabled() -> bool:
+    return os.getenv("SCHOLARTREE_ENABLE_CACHE_SEARCH", "1").strip().casefold() not in {
+        "0", "false", "no"
+    }
+
+
 def _search_configured_local_index(
     query: str, top_k: int = 5, *, index_dir: Path | None = None
 ) -> list[dict[str, Any]]:
@@ -734,20 +724,36 @@ def _search_configured_local_index(
         retriever = _get_retriever(
             str(index_dir), settings.embedding_backend, settings.reranker_backend
         )
-        min_score = (
-            retriever.default_min_score()
-            if retriever.chunk_count >= _MIN_CHUNKS_FOR_RELEVANCE_CUTOFF
-            else None
-        )
-    return search_local_index(retriever, query, top_k, min_score=min_score)
+        adaptive = retriever.chunk_count >= _MIN_CHUNKS_FOR_RELEVANCE_CUTOFF
+        min_score = retriever.default_min_score() if adaptive else None
+    hits = search_local_index(retriever, query, top_k, min_score=min_score, adaptive=adaptive)
+    if _cache_search_enabled():
+        cache = LRUPaperCache.from_env()
+        if cache.cache_dir.is_dir():
+            try:
+                cache_hits = cache.search(query, top_k=top_k, min_score=0.5, adaptive=adaptive)
+            except OSError:
+                logger.warning("Could not search the arXiv full-text cache")
+                return hits
+            merged = {hit["chunk_id"]: hit for hit in cache_hits}
+            merged.update({hit["chunk_id"]: hit for hit in hits})
+            hits = sorted(merged.values(), key=lambda hit: (-hit["rerank_score"], hit["chunk_id"]))
+    return hits[:top_k]
 
 
 def search_local_index(
-    retriever: HybridRetriever, query: str, top_k: int = 5, *, min_score: float | None = None
+    retriever: HybridRetriever,
+    query: str,
+    top_k: int = 5,
+    *,
+    min_score: float | None = None,
+    adaptive: bool = False,
 ) -> list[dict[str, Any]]:
     if not query.strip() or top_k <= 0:
         return []
-    hits = retriever.search(query, top_k=top_k, candidate_k=max(20, top_k), min_score=min_score)
+    hits = retriever.search(
+        query, top_k=top_k, candidate_k=max(20, top_k), min_score=min_score, adaptive=adaptive
+    )
     return [hit.model_dump() for hit in hits]
 
 

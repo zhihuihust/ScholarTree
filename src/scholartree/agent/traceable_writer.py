@@ -96,6 +96,44 @@ class SurveyReport(BaseModel):
     retrieved_papers: list[dict[str, Any]] = Field(default_factory=list)
 
 
+def evaluate_report_quality(
+    report: SurveyReport, tree: HETTree, reconciled_tables: dict[str, Any]
+) -> list[str]:
+    """Identify concrete problems in a verified draft without another model call."""
+    issues = []
+    if report.metrics.get("valid_citation_rate", 1.0) < 1.0:
+        issues.append(
+            "Some inline citations referenced non-existent indices and were removed; "
+            "ensure every [n] matches a valid index in evidence_registry."
+        )
+    coverage = report.metrics.get("citation_coverage", 0.0)
+    if report.citations and coverage < 0.35:
+        issues.append(
+            f"Citation coverage is too low ({coverage:.0%} < 35%); ground substantive "
+            "paragraphs with inline [n] citations from evidence_registry."
+        )
+    if tables := reconciled_tables.get("tables", []):
+        benchmarks = list(
+            dict.fromkeys(
+                name
+                for table in tables
+                if isinstance(name := table.get("benchmark"), str) and name
+            )
+        )
+        if not any(name.casefold() in report.markdown.casefold() for name in benchmarks):
+            names = f": {', '.join(benchmarks[:3])}" if benchmarks else ""
+            issues.append(f"Synthesize the missing reconciled benchmark results{names}.")
+    body = _REFERENCES.split(report.markdown, maxsplit=1)[0]
+    if report.citations and (
+        len(body.strip()) < 120 or sum(line.startswith("## ") for line in body.splitlines()) < 2
+    ):
+        issues.append(
+            "The survey body is incomplete or missing top-level '## ' sections; provide a "
+            "structured academic review covering all active tree findings."
+        )
+    return issues
+
+
 def _citation_registry(tree: HETTree) -> tuple[list[CitationEntry], list[dict[str, Any]]]:
     citations: dict[str, CitationEntry] = {}
     evidence = []
@@ -507,6 +545,61 @@ async def _write_single_draft(
     return response
 
 
+async def _revise_survey_draft(
+    llm_client: AsyncLLMClient,
+    context: dict[str, Any],
+    citations: list[CitationEntry],
+    revision_feedback: list[str],
+    previous_markdown: str,
+    language_name: str,
+    on_delta: Callable[[str], None] | None,
+) -> LLMResponse:
+    body, *references = _REFERENCES.split(previous_markdown, maxsplit=1)
+    if references:
+        # The previous verified draft may number papers differently from the fresh registry.
+        # Recover its numbering from the generated reference list to preserve existing citations.
+        indices = {
+            paper_id: int(index)
+            for index, paper_id in re.findall(
+                r"^- \[(\d+)\] .*? — `([^`\n]+)`", references[0], re.M
+            )
+        }
+        if (
+            indices.keys() == {entry.paper_id for entry in citations}
+            and set(indices.values()) == set(range(1, len(citations) + 1))
+        ):
+            for entry in citations:
+                entry.index = indices[entry.paper_id]
+            citations.sort(key=lambda entry: entry.index)
+            for item in context["evidence_registry"]:
+                item["index"] = indices[item["paper_id"]]
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"Traceable survey writer. Revise the previous survey in {language_name}. "
+                "Revise ONLY the sections needed to resolve revision_feedback, preserving valid "
+                "structure, supported claims, and all unaffected sections. Return the complete "
+                "revised draft. Cite only valid inline [n] indices from evidence_registry and "
+                "ground benchmark comparisons in reconciled_tables. Preserve units and conflicts. "
+                "Do not write a References section because it is appended automatically."
+            ),
+        },
+        {
+            "role": "user",
+            "content": json_text({
+                **context,
+                "revision_feedback": revision_feedback,
+                "previous_draft": body.strip(),
+            }),
+        },
+    ]
+    complete = getattr(llm_client, "astream_complete", None)
+    if on_delta is not None and complete is not None:
+        return await complete(messages, on_delta=on_delta)
+    return await llm_client.acomplete(messages)
+
+
 async def _write_section(
     llm_client: AsyncLLMClient,
     messages: Messages,
@@ -630,6 +723,8 @@ async def write_traceable_survey(
     language: Literal["zh", "en"] = "en",
     on_event: EventCallback | None = None,
     stream: bool = True,
+    revision_feedback: list[str] | None = None,
+    previous_markdown: str | None = None,
 ) -> tuple[SurveyReport, int]:
     started = monotonic()
     emit(on_event, "writer_started", "writer", tree.root_id)
@@ -666,37 +761,45 @@ async def write_traceable_survey(
 
     on_delta = write_chunk if stream and on_event is not None else None
     outline, responses = [], []
-    if _should_use_section_writer(tree, history):
-        outline, plan = await _plan_survey_outline(
-            tree, llm_client, context, language_name, abstract_heading
-        )
-        responses.append(plan)
-    if outline:
-        context["evidence_registry"] = [
-            {
-                **entry,
-                "paper_title": citations[entry["index"] - 1].paper_title,
-                "year": citations[entry["index"] - 1].year,
-            }
-            for entry in evidence
-        ]
-        draft, sections = await _write_outlined_draft(
-            tree,
-            llm_client,
-            outline,
-            context,
-            reconciled_tables,
-            language_name,
-            stream=stream,
-            on_delta=on_delta,
-        )
-        responses.extend(sections)
-    else:
-        response = await _write_single_draft(
-            llm_client, context, history, language_name, abstract_heading, on_delta
+    if revision_feedback and previous_markdown:
+        response = await _revise_survey_draft(
+            llm_client, context, citations, revision_feedback, previous_markdown, language_name,
+            on_delta,
         )
         responses.append(response)
         draft = response.content
+    else:
+        if _should_use_section_writer(tree, history):
+            outline, plan = await _plan_survey_outline(
+                tree, llm_client, context, language_name, abstract_heading
+            )
+            responses.append(plan)
+        if outline:
+            context["evidence_registry"] = [
+                {
+                    **entry,
+                    "paper_title": citations[entry["index"] - 1].paper_title,
+                    "year": citations[entry["index"] - 1].year,
+                }
+                for entry in evidence
+            ]
+            draft, sections = await _write_outlined_draft(
+                tree,
+                llm_client,
+                outline,
+                context,
+                reconciled_tables,
+                language_name,
+                stream=stream,
+                on_delta=on_delta,
+            )
+            responses.extend(sections)
+        else:
+            response = await _write_single_draft(
+                llm_client, context, history, language_name, abstract_heading, on_delta
+            )
+            responses.append(response)
+            draft = response.content
 
     markdown, metrics = verify_citations(draft, citations, language=language)
     emit(

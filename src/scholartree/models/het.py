@@ -147,6 +147,18 @@ class HETTree(_StrictModel):
         node.local_observations.clear()
         return node
 
+    def reopen_node(self, node_id: str) -> HETNode:
+        """Reset a finished leaf or aborted node back to exploring for a bounded backtrack."""
+        node = self.nodes[node_id]
+        if node.status not in {"leaf_confirmed", "aborted"}:
+            raise ValueError(f"Node {node_id} is {node.status} and cannot be reopened")
+        node.status = "exploring"
+        node.tool_calls_count = 0
+        node.summary_h = ""
+        node.evidence_e.clear()
+        node.local_observations.clear()
+        return node
+
     def get_isolated_context(self, node_id: str) -> dict[str, Any]:
         node = self.nodes[node_id]
         parent = self.nodes.get(node.parent_id) if node.parent_id is not None else None

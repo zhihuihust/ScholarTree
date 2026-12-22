@@ -16,6 +16,7 @@ from scholartree.agent.het_controller import (
     InvalidAction,
     TrajectoryRecorder,
     bind_evidence,
+    build_blackboard,
     fallback_action,
     observed_chunks,
     parse_json,
@@ -32,6 +33,7 @@ from scholartree.agent.top_down_explorer import explore_frontier_step
 from scholartree.agent.traceable_writer import (
     CitationEntry,
     SurveyReport,
+    evaluate_report_quality,
     verify_citations,
     write_traceable_survey,
 )
@@ -46,6 +48,7 @@ HIT = {"paper_id": "paper", "chunk_id": "chunk", "title": "Title", "content": "A
 @pytest.fixture
 def bus(tmp_path, monkeypatch):
     monkeypatch.setenv("INDEX_DIR", str(tmp_path / "index"))
+    monkeypatch.setenv("SCHOLARTREE_ARXIV_CACHE_DIR", str(tmp_path / "arxiv_cache"))
     monkeypatch.setenv("EMBEDDING_BACKEND", "tfidf")
     monkeypatch.setenv("RERANKER_BACKEND", "lexical")
     return MCPToolBus(mode="in_process")
@@ -94,6 +97,50 @@ def test_messages_expose_only_isolated_branch_observations(bus):
     assert context["prev_sibling_summary"] == "sibling compressed"
     assert "OWN RAW" in user["content"]
     assert "PRIVATE RAW SIBLING" not in user["content"]
+
+
+def test_blackboard_stays_compact_and_preserves_isolated_user_context():
+    tree = HETTree.create_root("root")
+    assert build_blackboard(tree, "N0") == ""
+    first, second = tree.split_node("N0", ["first", "second"])
+    sibling, current, same = tree.split_node(first.node_id, ["sibling", "current", "covered"])
+    other, uncle = tree.split_node(second.node_id, ["other covered", "uncle"])
+    tree.record_observation(sibling.node_id, "tool", {}, "PRIVATE RAW SIBLING")
+    tree.record_observation(uncle.node_id, "tool", {}, "PRIVATE RAW UNCLE")
+    tree.record_observation(current.node_id, "tool", {}, "OWN RAW")
+    for node, paper_id in ((same, "same-branch-paper"), (other, "other-branch-paper")):
+        tree.confirm_leaf(
+            node.node_id,
+            "Summary",
+            [EvidenceItem(claim="Finding", paper_id=paper_id, source_chunk_id="chunk")],
+        )
+    notes = ["Retry with broader search terms."]
+    board = build_blackboard(tree, current.node_id, notes=notes)
+    assert "Tree outline:" in board and f"{current.node_id} [exploring] (current)" in board
+    assert "Papers already covered in other branches:\nother-branch-paper" in board
+    assert "same-branch-paper" not in board
+    assert "Reflection notes:\n- Retry with broader search terms." in board
+    assert "RAW" not in board
+    assert "Papers already covered" not in build_blackboard(tree, tree.root_id)
+    assert len(board) <= 800
+    truncated = build_blackboard(tree, current.node_id, notes=notes, max_chars=64)
+    assert len(truncated) <= 64 and truncated.endswith("...")
+
+    model = ScriptedMockLLMClient()
+    controller = HETController(model, [], enable_blackboard=True, blackboard_notes=notes)
+    system, user = controller.build_messages(tree, current.node_id)
+    default_system, default_user = HETController(model, []).build_messages(tree, current.node_id)
+    assert user == default_user
+    assert json.loads(user["content"]) == tree.get_isolated_context(current.node_id)
+    assert set(json.loads(user["content"])) == {
+        "node_id", "sub_topic", "depth", "summary_h", "parent_summary",
+        "prev_sibling_summary", "local_observations",
+    }
+    assert system["content"] == (
+        default_system["content"]
+        + "\n\nGlobal index blackboard (avoid duplicating sibling/uncle branches):\n" + board
+    )
+    assert "PRIVATE RAW" not in system["content"] + user["content"]
 
 
 @pytest.mark.asyncio
@@ -925,6 +972,230 @@ async def test_step_budget_finalizes_all_active_nodes(bus):
     assert all(not node["local_observations"] for node in report.tree["nodes"].values())
 
 
+async def _run_checkpointed_graph(tmp_path, bus, model, **options):
+    database = str(tmp_path / "loops.sqlite")
+    thread_id = "loops"
+    report = await run_scholartree(
+        "Review of experimental methods",
+        llm_client=model,
+        tool_bus=bus,
+        checkpoint_db=database,
+        thread_id=thread_id,
+        **options,
+    )
+    async with AsyncSqliteSaver.from_conn_string(database) as saver:
+        app = build_scholartree_graph(model, bus).compile(checkpointer=saver)
+        snapshot = await app.aget_state({"configurable": {"thread_id": thread_id}})
+    assert snapshot.next == ()
+    assert snapshot.values["trace_events"] == report.trace_events
+    return report, snapshot.values
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["dedup", "identical", "retry_success", "retry_empty"])
+async def test_reflect_tree_dedups_cross_branch_overlap_and_backtracks_empty_branch(
+    scenario, bus, monkeypatch, tmp_path
+):
+    attempts = {"N0.1": 0, "N0.2": 0}
+    reconcile = bus.call_tool
+
+    async def tools(name, args):
+        if name != "hybrid_search_fulltext":
+            return await reconcile(name, args)
+        query = args["query"]
+        if query == "N0.1:1":
+            papers = ["a", "b", "c", "d"]
+        elif scenario == "dedup":
+            papers = ["a", "b", "c", "e"]
+        elif scenario == "identical":
+            papers = ["a", "b", "c", "d"]
+        elif scenario == "retry_success" and query == "N0.2:2":
+            papers = ["e"]
+        else:
+            papers = []
+        return [{**HIT, "paper_id": paper, "chunk_id": f"{paper}-chunk"} for paper in papers]
+
+    def complete(messages):
+        system = messages[0]["content"]
+        if system.startswith("Bottom-up synthesis"):
+            return "Evidence from the active branches."
+        if system.startswith("Traceable survey writer"):
+            return (
+                "# Review\n\n## Findings\n\nThe retrieved studies document experimental "
+                "methods and their evaluation protocols [1].\n\n## Limitations\n\n"
+                "The reported evidence supports comparison within the observed settings [1]."
+            )
+        node = json.loads(messages[-1]["content"])
+        nid = node["node_id"]
+        if nid == "N0":
+            return {
+                "action_type": "SplitSubTopics", "reasoning": "Explore both branches.",
+                "sub_topics": ["Methods", "Evaluations"],
+            }
+        if scenario == "retry_empty":
+            assert "Global index blackboard" not in system  # Dedicated controller stays unchanged.
+        if not node["local_observations"]:
+            attempts[nid] += 1
+            if attempts[nid] == 2:
+                assert node["summary_h"] == "" and "Remaining tool calls: 1" in system
+                if scenario == "retry_success":
+                    assert "Backtrack retry for N0.2 (Evaluations)" in system
+            return call(f"{nid}:{attempts[nid]}")
+        hits = node["local_observations"][0]["result"]
+        if not hits:
+            return {"action_type": "Abort", "reasoning": "No hits", "abort_reason": "No evidence"}
+        return {
+            "action_type": "ConfirmLeaf", "reasoning": "Summarize evidence.",
+            "summary_h": "Evidence-backed findings.",
+            "extracted_evidence": [
+                {
+                    "paper_id": hit["paper_id"],
+                    "source_chunk_id": hit["chunk_id"],
+                    "claim": "Finding",
+                }
+                for hit in hits
+            ],
+        }
+
+    monkeypatch.setattr(bus, "call_tool", tools)
+    model = ScriptedMockLLMClient(complete)
+    report, state = await _run_checkpointed_graph(
+        tmp_path, bus, model, max_tool_calls_per_node=1, max_backtracks=1, max_steps=8,
+        controller_llm_client=model if scenario == "retry_empty" else None,
+    )
+    tree = HETTree.model_validate(report.tree)
+    first, second = tree.nodes["N0.1"], tree.nodes["N0.2"]
+    blackboard = state["blackboard"]
+    (reflection,) = [event for event in report.trace_events if event["type"] == "tree_reflected"]
+    assert reflection["prompt_tokens"] == reflection["completion_tokens"] == 0
+    assert first.status == "leaf_confirmed" and {item.paper_id for item in first.evidence_e} == {
+        "a", "b", "c", "d"
+    }
+    if scenario in {"dedup", "identical"}:
+        assert state["backtrack_count"] == 0 and attempts == {"N0.1": 1, "N0.2": 1}
+        (warning,) = blackboard["overlap_warnings"]
+        assert "N0.1 and N0.2" in warning
+        assert reflection["action"] == "dedup" and reflection["overlap_count"] == 1
+        assert reflection["reopened"] == [] and second.status == "leaf_confirmed"
+        expected = {"e"} if scenario == "dedup" else {"a", "b", "c", "d"}
+        assert {item.paper_id for item in second.evidence_e} == expected
+        assert state["total_tool_calls"] == 3
+    else:
+        assert state["backtrack_count"] == 1 and attempts == {"N0.1": 1, "N0.2": 2}
+        assert state["step_count"] == 5 < state["max_steps"]
+        assert blackboard["reopened_nodes"] == reflection["reopened"] == ["N0.2"]
+        assert "Backtrack retry for N0.2" in blackboard["notes"][0]
+        assert reflection["action"] == "backtrack" and reflection["overlap_count"] == 0
+        assert state["total_tool_calls"] == 4 and second.tool_calls_count == 1
+        if scenario == "retry_success":
+            assert second.status == "leaf_confirmed"
+            assert [e.paper_id for e in second.evidence_e] == ["e"]
+        else:
+            assert second.status == "aborted" and not second.evidence_e
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("repair", [True, False])
+async def test_verify_report_triggers_single_bounded_revision_when_quality_fails(
+    repair, bus, monkeypatch, tmp_path
+):
+    reconcile = bus.call_tool
+    drafts = []
+    events = []
+    weak_draft = "# Review\n\nThe study reports a result."
+    good_draft = (
+        "# Review\n\n## Findings\n\nThe experiment reports accuracy on the EvalBench "
+        "benchmark and describes a controlled evaluation protocol [1].\n\n## Limitations\n\n"
+        "The reported measurement is specific to the evaluated method and setting [1]."
+    )
+
+    async def tools(name, args):
+        if name == "hybrid_search_fulltext":
+            return [HIT]
+        return await reconcile(name, args)
+
+    def complete(messages):
+        system = messages[0]["content"]
+        context = json.loads(messages[-1]["content"])
+        if system.startswith("HET controller"):
+            if not context["local_observations"]:
+                return call("benchmark evaluation")
+            return leaf(metric_table={"benchmark": "EvalBench", "method": "Model", "accuracy": 95})
+        assert system.startswith("Traceable survey writer.")
+        drafts.append(context)
+        if len(drafts) == 1:
+            assert "revision_feedback" not in context
+            return weak_draft
+        assert len(drafts) == 2 and "Revise ONLY" in system
+        assert context["previous_draft"] == weak_draft
+        assert len(context["revision_feedback"]) == 4
+        assert any("evalbench" in issue.casefold() for issue in context["revision_feedback"])
+        assert any(
+            "Citation coverage is too low" in issue for issue in context["revision_feedback"]
+        )
+        assert context["evidence_registry"] == drafts[0]["evidence_registry"]
+        assert context["reconciled_tables"] == drafts[0]["reconciled_tables"]
+        return good_draft if repair else weak_draft
+
+    monkeypatch.setattr(bus, "call_tool", tools)
+    report, state = await _run_checkpointed_graph(
+        tmp_path, bus, ScriptedMockLLMClient(complete), max_depth=0, max_revisions=1,
+        on_event=events.append,
+    )
+    assert len(drafts) == 2 and state["revision_count"] == 1 and state["revision_feedback"] == []
+    assert state["total_tool_calls"] == 2
+    issues = evaluate_report_quality(
+        report, HETTree.model_validate(report.tree), report.reconciled_tables
+    )
+    verified = [event for event in report.trace_events if event["type"] == "report_verified"]
+    assert verified[0]["action"] == "revise" and verified[0]["revision"] == 1
+    assert verified[0]["issues"] == drafts[1]["revision_feedback"]
+    assert all(event["prompt_tokens"] == event["completion_tokens"] == 0 for event in verified)
+    assert report.trace_events == [event for event in events if event["type"] != "writer_chunk"]
+    assert sum(event["type"] == "writer_started" for event in events) == 2
+    assert sum(event["type"] == "writer_finished" for event in events) == 2
+    assert report.metrics["total_tokens"] == sum(
+        event["prompt_tokens"] + event["completion_tokens"] for event in report.trace_events
+    )
+    if repair:
+        assert not issues and len(verified) == 1
+        assert report.markdown.startswith(good_draft)
+    else:
+        assert issues and verified[1]["action"] == "max_revisions_reached"
+        assert len(verified) == 2 and report.markdown.startswith(weak_draft)
+
+
+@pytest.mark.asyncio
+async def test_targeted_revision_preserves_previously_renumbered_citation_indices():
+    tree = HETTree.create_root("Compare methods")
+    tree.confirm_leaf(
+        "N0", "Two findings", [
+            EvidenceItem(claim="First", paper_id="first", source_chunk_id="first-chunk"),
+            EvidenceItem(claim="Second", paper_id="second", source_chunk_id="second-chunk"),
+        ],
+    )
+    report, _ = await write_traceable_survey(
+        tree, {}, ScriptedMockLLMClient(lambda _: "Second finding [2]. First finding [1]."),
+        language="zh", stream=False,
+    )
+    assert report.citations[0].paper_id == "second"
+
+    def revise(messages):
+        payload = json.loads(messages[-1]["content"])
+        assert "Chinese (中文)" in messages[0]["content"]
+        assert payload["previous_draft"] == "Second finding [1]. First finding [2]."
+        assert {item["paper_id"]: item["index"] for item in payload["evidence_registry"]} == {
+            "second": 1, "first": 2,
+        }
+        return payload["previous_draft"]
+
+    revised, _ = await write_traceable_survey(
+        tree, {}, ScriptedMockLLMClient(revise), language="zh", stream=False,
+        revision_feedback=["Improve structure."], previous_markdown=report.markdown,
+    )
+    assert revised.markdown == report.markdown and revised.citations == report.citations
+
+
 @pytest.mark.asyncio
 async def test_provider_usage_is_exact_and_missing_usage_is_estimated(monkeypatch):
     usage = SimpleNamespace(prompt_tokens=17, completion_tokens=13, total_tokens=35)
@@ -1190,18 +1461,14 @@ async def test_open_domain_holter_research_is_citable_and_tracks_all_retrievals(
             assert "Let the topic and evidence determine how many children to open" in system
             assert "Prefer 2–3 children on core branches" not in system
             assert "include sub_topic_scopes in the same order and length" in system
-            assert "Use 2 children for binary contrasts, orthogonal trade-offs" in system
-            assert "Use 3 or 4 children only" in system
             assert "leaves, even when their siblings merit further splitting" in system
-            assert "Reserve depth-3 drill-downs for the richest core mechanisms" in system
             return {
                 "action_type": "SplitSubTopics",
                 "reasoning": "Explore two technical areas.",
                 "sub_topics": ["长时程信号去噪", "心律失常检测"],
                 "summary_h": "信号预处理与心律失常检测。",
             }
-        assert "run a targeted literature lookup before deciding to split" in system
-        assert "across active frontier siblings justifies it" in system
+        assert "run a targeted literature lookup" in system
         assert "Avoid running search_arxiv_metadata twice in a row" in system
         assert "inspect 1–2 standout papers with fetch_arxiv_fulltext" in system
         assert "hybrid_search_fulltext when the topic may overlap" in system

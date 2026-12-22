@@ -55,9 +55,9 @@ def test_root_assets_and_bilingual_presets(web):
         assert '<html lang="zh" class="i18n-pending">' in home.text
         assert home.headers["Cache-Control"] == "no-store, max-age=0"
         assert "research-form" in home.text and "ScholarTree" in home.text
-        assert 'name="max_depth" type="hidden" value="3"' in home.text
+        assert 'id="depth-picker-btn"' not in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261216o"' in home.text
+            assert f'/static/{name}?v=20261223a"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -70,10 +70,9 @@ def test_root_assets_and_bilingual_presets(web):
         assert 'id="brand"' in header and 'id="sidebar-toggle"' in header
         composer = home.text.split('<form id="research-form"', 1)[1].split("</form>", 1)[0]
         assert "<select" not in composer
-        for picker in ("model", "depth"):
-            assert f'id="{picker}-picker-btn"' in composer
-            assert f'popovertarget="{picker}-picker-menu"' in composer
-            assert f'id="{picker}-picker-menu"' in composer
+        assert 'id="model-picker-btn"' in composer
+        assert 'popovertarget="model-picker-menu"' in composer
+        assert 'id="model-picker-menu"' in composer
         footer = home.text.split('<footer class="sidebar-footer">', 1)[1].split("</footer>", 1)[0]
         controls = ("language-switch", "rail-language", "open-settings", "sign-in", "account")
         assert all(f'id="{control}"' in footer for control in controls)
@@ -86,10 +85,10 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        versioned_styles = client.get("/static/styles.css?v=20261216o")
+        versioned_styles = client.get("/static/styles.css?v=20261223a")
         assert versioned_styles.headers["Cache-Control"] == "public, max-age=31536000, immutable"
         assert client.get("/static/styles.css").headers["Cache-Control"] == "no-store, max-age=0"
-        assert client.get("/static/app.js").text.count("?v=20261216o") == 2
+        assert client.get("/static/app.js").text.count("?v=20261223a") == 2
         presets_response = client.get("/api/presets")
         assert presets_response.headers["Cache-Control"] == "no-store, max-age=0"
         presets = presets_response.json()
@@ -584,7 +583,7 @@ def test_research_stream_emits_real_stages_and_persists_result(web):
 
 @pytest.mark.parametrize(
     ("requested_depth", "max_depth", "max_nodes", "max_steps"),
-    [(None, 3, 24, 18), (2, 2, 12, 12), (4, 4, 30, 22)],
+    [(None, 4, 24, 20), (2, 2, 12, 12), (3, 3, 24, 18)],
 )
 def test_research_depth_controls_tree_limits(
     web, monkeypatch, requested_depth, max_depth, max_nodes, max_steps

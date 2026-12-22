@@ -180,6 +180,29 @@ class SearchResult(DocumentChunk):
     rerank_score: float
 
 
+def adaptive_cutoff(
+    reranked: list[tuple[DocumentChunk, float]],
+    *,
+    max_k: int,
+    min_k: int = 1,
+    score_drop_ratio: float = 0.65,
+    max_logit_drop: float = 3.0,
+) -> list[tuple[DocumentChunk, float]]:
+    """Keep the leading score cluster from an already sorted ranking."""
+    if not reranked or max_k <= 0:
+        return []
+    capped = reranked[:max_k]
+    keep_min = min(max(min_k, 0), len(capped))
+    top_score = capped[0][1]
+    threshold = (
+        top_score * score_drop_ratio if top_score > 0 else top_score - max_logit_drop
+    )
+    for index in range(keep_min, len(capped)):
+        if capped[index][1] < threshold:
+            return capped[:index]
+    return capped
+
+
 def local_index_lock(index_dir: Path) -> FileLock:
     """Coordinate local processes that open or write the same Chroma index."""
     index_dir = index_dir.resolve()
@@ -324,10 +347,18 @@ class HybridRetriever:
         candidate_k: int = 20,
         rrf_k: int = 60,
         min_score: float | None = None,
+        *,
+        adaptive: bool = False,
+        min_k: int = 1,
+        score_drop_ratio: float = 0.65,
     ) -> list[SearchResult]:
         """Return up to top_k hits, applying a relevance cutoff when min_score is supplied."""
         if min(top_k, candidate_k, rrf_k) < 0:
             raise ValueError("top_k, candidate_k, and rrf_k must be non-negative")
+        if min_k < 0:
+            raise ValueError("min_k must be non-negative")
+        if not 0.0 < score_drop_ratio <= 1.0:
+            raise ValueError("score_drop_ratio must be in (0, 1]")
         query_tokens = _tokens(query)
         if not query_tokens or not top_k or not candidate_k:
             return []
@@ -366,6 +397,13 @@ class HybridRetriever:
         )
         if min_score is not None:
             reranked = [(chunk, score) for chunk, score in reranked if score >= min_score]
+        selected = (
+            adaptive_cutoff(
+                reranked, max_k=top_k, min_k=min_k, score_drop_ratio=score_drop_ratio
+            )
+            if adaptive
+            else reranked[:top_k]
+        )
         return [
             SearchResult(
                 **chunk.model_dump(),
@@ -374,5 +412,5 @@ class HybridRetriever:
                 rrf_score=fusion[chunk.chunk_id],
                 rerank_score=score,
             )
-            for chunk, score in reranked[:top_k]
+            for chunk, score in selected
         ]

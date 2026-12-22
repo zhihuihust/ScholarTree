@@ -160,7 +160,7 @@ class ResearchRequest(BaseModel):
     mock: bool = False
     compare: bool = True
     mcp_mode: MCPMode = "in_process"
-    max_depth: int = Field(default=3, ge=1, le=4)
+    max_depth: int = Field(default=4, ge=1, le=4)
     profile_id: Trimmed | None = None
 
 
@@ -299,7 +299,7 @@ async def _run_research(
             stack.push_async_callback(llm.aclose)
             bus = MCPToolBus(mode=data.mcp_mode, index_dir=_local_index_dir())
         options = {"llm_client": llm, "tool_bus": bus, "language": data.language}
-        max_nodes, max_steps = {3: (24, 18), 4: (30, 22)}.get(data.max_depth, (12, 12))
+        max_nodes, max_steps = {3: (24, 18), 4: (24, 20)}.get(data.max_depth, (12, 12))
         report = await run_scholartree(
             data.topic,
             max_depth=data.max_depth,

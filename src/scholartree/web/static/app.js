@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261216o";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261216o";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261223a";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261223a";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -168,7 +168,6 @@ function localize() {
   renderCorpus();
   renderProviderOptions();
   renderModelOptions();
-  renderDepthOptions();
   renderSettingStatus();
   renderAuth();
   if (state.view === "workspace") renderWorkspace();
@@ -727,7 +726,6 @@ async function research(event, showcase = null) {
   }
   const data = {
     topic, language: showcase?.language ?? state.language, compare: $("#compare").checked,
-    max_depth: Number($("#research-depth").value),
     profile_id: state.profiles.find((profile) => profile.is_active)?.profile_id,
   };
   const config = state.profiles.find((profile) => profile.profile_id === data.profile_id) ?? state.settings;
@@ -2146,21 +2144,6 @@ function setPickerValue(trigger, field, value) {
 function choosePickerOption(trigger, menu) {
   menu.hidePopover();
   trigger.focus({ preventScroll: true });
-}
-
-function renderDepthOptions() {
-  const depth = $("#research-depth");
-  const trigger = $("#depth-picker-btn");
-  const menu = $("#depth-picker-menu");
-  const depths = { 2: "standardDepth", 3: "deepDepth", 4: "ultraDepth" };
-  if (!Object.hasOwn(depths, depth.value)) depth.value = "3";
-  setPickerValue(trigger, "depthLabel", label(depths[depth.value]));
-  menu.replaceChildren(...Object.entries(depths).map(([value, key]) =>
-    pickerOption(label(`${key}Title`), label(`${key}Description`), value === depth.value, () => {
-      choosePickerOption(trigger, menu);
-      depth.value = value;
-      renderDepthOptions();
-    })));
 }
 
 function renderModelOptions() {

@@ -17,6 +17,7 @@ from scholartree.rag.hybrid_retriever import (
     HashingTFIDFEmbedder,
     HybridRetriever,
     LexicalReranker,
+    adaptive_cutoff,
 )
 from scripts import build_qasper_index
 from scripts.build_qasper_index import load_qasper, qasper_paper
@@ -142,6 +143,41 @@ def test_lexical_search_filters_low_overlap_with_explicit_cutoff(tmp_path):
     for min_score in (0.0, None):
         hits = engine.search(query, top_k=8, min_score=min_score)
         assert [hit.chunk_id for hit in hits] == expected
+
+
+@pytest.mark.parametrize(
+    ("scores", "options", "expected"),
+    [
+        ([1.0, 0.95, 0.65, 0.1], {"max_k": 3}, 3),
+        ([1.0, 0.64, 0.2], {"max_k": 3}, 1),
+        ([1.0, 0.64, 0.2], {"max_k": 3, "min_k": 2}, 2),
+        ([-1.0, -2.0, -4.0, -4.1], {"max_k": 4}, 3),
+        ([0.0, -1.0, -1.1], {"max_k": 3, "max_logit_drop": 1.0}, 2),
+        ([1.0], {"max_k": 0}, 0),
+        ([], {"max_k": 3}, 0),
+    ],
+)
+def test_adaptive_cutoff(scores, options, expected):
+    ranked = [(chunk(str(i), "content"), score) for i, score in enumerate(scores)]
+    assert adaptive_cutoff(ranked, **options) == ranked[:expected]
+
+
+def test_adaptive_search_preserves_fixed_top_k_and_honors_min_k(tmp_path):
+    scores = {"a": 1.0, "b": 0.9, "c": 0.4, "d": 0.1}
+    reranker = Mock()
+    reranker.score.side_effect = lambda _, chunks: [scores[item.chunk_id] for item in chunks]
+    engine = HybridRetriever(tmp_path, reranker=reranker)
+    engine.index_chunks([chunk(key, "matching content") for key in scores])
+
+    fixed = engine.search("matching", top_k=4, adaptive=False)
+    assert [hit.chunk_id for hit in fixed] == list(scores)
+    assert engine.search("matching", top_k=4) == fixed
+    assert engine.search("matching", top_k=4, adaptive=True) == fixed[:2]
+    assert engine.search("matching", top_k=4, adaptive=True, min_k=3) == fixed[:3]
+    assert engine.search("matching", top_k=4, adaptive=True, min_k=4, min_score=0.5) == fixed[:2]
+    for options in ({"min_k": -1}, {"score_drop_ratio": 0}, {"score_drop_ratio": 1.1}):
+        with pytest.raises(ValueError):
+            engine.search("matching", **options)
 
 
 def test_bge_search_filters_negative_logits_with_explicit_cutoff(tmp_path, monkeypatch):
