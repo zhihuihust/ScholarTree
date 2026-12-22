@@ -59,14 +59,16 @@ flowchart TB
 
     subgraph LG["LangGraph 6-Node 3-Loop Non-Linear HET Engine"]
         direction TB
-        N1["1. init_root (N0)"] --> N2["2. top_down_explore<br/>Concurrent Frontier + ~200-Token Index Blackboard"]
-        N2 -->|"Inner Loop: active frontier"| N2
-        N2 -->|"Frontier converged / max_steps"| N3["3. reflect_tree (0-Token Audit)<br/>Cross-Branch Jaccard Dedup & Empty-Branch Check"]
-        N3 -->|"Middle Loop: reopen empty branch (≤1)"| N2
-        N3 -->|"Healthy tree"| N4["4. bottom_up_aggregate<br/>Post-Order Evidence Merge & Table Reconciliation"]
-        N4 --> N5["5. write_report<br/>Two-Stage Outline/Section Writer + verify_citations()"]
-        N5 --> N6["6. verify_report (0-Token Quality Gate)<br/>Valid Citations, Coverage ≥35%, Tables & Structure"]
-        N6 -->|"Outer Loop: targeted revision (≤1)"| N5
+        N1["init_root (N0)"] --> N2["top_down_explore<br/>Concurrent Frontier + 200-Token Index Blackboard"]
+        N2 --> D1{"Active frontier?"}
+        D1 -->|Inner Loop: Yes| N2
+        D1 -->|Converged or max_steps| N3["reflect_tree (0-Token Audit)<br/>Cross-Branch Jaccard Dedup & Empty-Branch Check"]
+        N3 -->|Middle Loop: reopen empty branch, max 1| N2
+        N3 -->|Healthy tree| N4["bottom_up_aggregate<br/>Post-Order Evidence Merge & Table Reconciliation"]
+        N4 --> N5["write_report<br/>Two-Stage Outline/Section Writer + verify_citations()"]
+        N5 --> N6["verify_report (0-Token Quality Gate)<br/>Valid Citations, Coverage 35%+, Tables & Structure"]
+        N6 -->|Outer Loop: targeted revision, max 1| N5
+        N6 -->|Pass| N7(["END"])
     end
 
     subgraph MCP["FastMCP Tool Bus (in_process / stdio)"]
