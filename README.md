@@ -2,7 +2,7 @@
 
 **Hierarchical Evidence-Tree (HET) Deep-Research Agent with Hybrid RAG, FastMCP, and Qwen3-8B Two-Stage Post-Training (Zero-Truncation SFT + ORPO)**
 
-🔗 **Live Bilingual Web Demo**: [http://47.100.112.8](http://47.100.112.8) *(Click any **Research Example** to watch the real recorded tree-building & flying-line replay and inspect interactive `[k]` citation-to-node provenance arcs immediately with zero setup, or supply your own API key across 12 supported providers in API Settings for live research!)*
+🔗 **Live Bilingual Web Demo**: [https://scholartree.fanlab.top](https://scholartree.fanlab.top) *(Click any **Research Example** to watch the real recorded tree-building & flying-line replay and inspect interactive `[k]` citation-to-node provenance arcs immediately with zero setup, or supply your own API key across 12 supported providers in API Settings for live research!)*
 
 > **中文简介**：ScholarTree 是一个面向学术深度调研与长篇综述生成的多智能体系统。针对传统线性 ReAct Agent 在长链路检索中的 $O(N^2)$ 上下文膨胀、分支撞车与引用幻觉痛点，本项目基于 **LangGraph + FastMCP** 原生构建了 **6 节点三环非线性层级证据树（HET）引擎**（内环并发探索 + 极简索引黑板、中环零 Token 确定性树体检与受限回溯、外环质量门禁与定点修订），配套 **自适应 Top-K 混合检索 + 自增长 LRU 论文热池**（1,585 篇 QASPER 全文静态基准库 + 进程安全热池自动扩容检索）、**中英双语实时流式 SVG 工作台**，并完成了单卡 RTX 5090 上的 **Qwen3-8B BF16 LoRA 零截断 SFT + ORPO 两阶段微调**与严格隔离四路消融评测。
 

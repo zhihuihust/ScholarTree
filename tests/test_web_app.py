@@ -35,6 +35,9 @@ def web(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.delenv("INDEX_DIR", raising=False)
+    monkeypatch.delenv("SCHOLARTREE_ICP_BEIAN", raising=False)
+    monkeypatch.delenv("SCHOLARTREE_MPS_BEIAN", raising=False)
+    monkeypatch.delenv("SCHOLARTREE_MPS_BEIAN_CODE", raising=False)
     monkeypatch.setattr(server, "_DATA", tmp_path / "data")
     path = tmp_path / "web.sqlite"
     return server.create_app(path), path
@@ -57,7 +60,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'id="depth-picker-btn"' not in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261223a"' in home.text
+            assert f'/static/{name}?v=20261223b"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -85,10 +88,10 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        versioned_styles = client.get("/static/styles.css?v=20261223a")
+        versioned_styles = client.get("/static/styles.css?v=20261223b")
         assert versioned_styles.headers["Cache-Control"] == "public, max-age=31536000, immutable"
         assert client.get("/static/styles.css").headers["Cache-Control"] == "no-store, max-age=0"
-        assert client.get("/static/app.js").text.count("?v=20261223a") == 2
+        assert client.get("/static/app.js").text.count("?v=20261223b") == 2
         presets_response = client.get("/api/presets")
         assert presets_response.headers["Cache-Control"] == "no-store, max-age=0"
         presets = presets_response.json()
@@ -927,3 +930,16 @@ def test_guests_are_isolated_across_browsers_for_history_settings_and_profiles(w
             assert response.json()["has_api_key"] is False
             assert browser.get(runs).json() == []
             assert browser.get(profiles).json() == []
+
+
+def test_icp_beian_footer_renders_when_configured(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCHOLARTREE_ICP_BEIAN", "示例ICP备00000000号-1")
+    monkeypatch.delenv("SCHOLARTREE_MPS_BEIAN", raising=False)
+    monkeypatch.setattr(server, "_DATA", tmp_path / "data")
+    app = server.create_app(tmp_path / "beian.sqlite")
+    with TestClient(app) as client:
+        html = client.get("/").text
+    assert "<!--ICP_FOOTER-->" not in html
+    assert '<footer class="site-footer">' in html
+    assert 'href="https://beian.miit.gov.cn/"' in html
+    assert "示例ICP备00000000号-1</a></footer>" in html

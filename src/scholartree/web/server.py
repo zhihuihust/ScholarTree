@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import html
 import json
 import logging
 import os
@@ -19,7 +20,7 @@ from uuid import uuid4
 import httpx
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -351,10 +352,35 @@ def _guest_owner_key(token: str) -> str:
     return f"guest:{digest}"
 
 
+def _build_home_html() -> str:
+    raw = (_STATIC / "index.html").read_text(encoding="utf-8")
+    links: list[str] = []
+    if icp := os.getenv("SCHOLARTREE_ICP_BEIAN", "").strip():
+        links.append(
+            '<a href="https://beian.miit.gov.cn/" target="_blank" '
+            f'rel="noopener noreferrer">{html.escape(icp)}</a>'
+        )
+    if mps := os.getenv("SCHOLARTREE_MPS_BEIAN", "").strip():
+        code = os.getenv("SCHOLARTREE_MPS_BEIAN_CODE", "").strip()
+        mps_url = (
+            f"https://beian.mps.gov.cn/#/query/webSearch?code={html.escape(code)}"
+            if code
+            else "https://beian.mps.gov.cn/"
+        )
+        links.append(
+            f'<a href="{mps_url}" target="_blank" '
+            f'rel="noopener noreferrer">{html.escape(mps)}</a>'
+        )
+    sep = '<span class="footer-sep" aria-hidden="true">·</span>'
+    footer = f'<footer class="site-footer">{sep.join(links)}</footer>' if links else ""
+    return raw.replace("<!--ICP_FOOTER-->", footer, 1)
+
+
 def create_app(db_path: Path | None = None) -> FastAPI:
     storage = Storage(
         db_path or Path(os.getenv("SCHOLARTREE_WEB_DB", str(_DATA / "web_app.sqlite")))
     )
+    home_html = _build_home_html()
     app = FastAPI(title="ScholarTree", docs_url=None, redoc_url=None)
     hosts = os.getenv("SCHOLARTREE_WEB_HOSTS", "localhost,127.0.0.1,testserver")
     app.add_middleware(
@@ -421,10 +447,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         return _guest_owner_key(ensure_guest_token(request))
 
     @app.get("/", include_in_schema=False)
-    def home(request: Request) -> FileResponse:
+    def home(request: Request) -> HTMLResponse:
         if current_user(request) is None:
             ensure_guest_token(request)
-        return FileResponse(_STATIC / "index.html")
+        return HTMLResponse(home_html)
 
     @app.post("/api/auth/register", status_code=201)
     def register(data: Registration, request: Request, response: Response):

@@ -19,7 +19,9 @@ outputs/
 资料/
 docs/INTERVIEW_GUIDE*.md
 docs/PROJECT_DOCUMENTATION*.md
+docs/ScholarTree*.md
 docs/TECH_BASICS_FROM_ZERO.md
+docs/AGENT_TRADEOFFS_AND_PITFALLS.md
 problem.txt
 *.safetensors
 *.mp4
