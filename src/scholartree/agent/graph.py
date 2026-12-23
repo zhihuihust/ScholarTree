@@ -7,6 +7,7 @@ from functools import partial
 from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
+from time import monotonic
 from typing import Any, Literal, TypedDict
 from uuid import uuid4
 
@@ -23,7 +24,13 @@ from .het_controller import HETController, TrajectoryRecorder, _top_branch_id, f
 from .llm_client import AsyncLLMClient, UsageTrackingClient, use_client
 from .research_trace import EventCallback, emit, merge_papers, node_finished, node_metadata
 from .top_down_explorer import explore_frontier_step
-from .traceable_writer import SurveyReport, evaluate_report_quality, write_traceable_survey
+from .traceable_writer import (
+    SurveyReport,
+    critique_survey_report,
+    evaluate_report_quality,
+    is_revision_regression,
+    write_traceable_survey,
+)
 
 
 class ScholarTreeGraphState(TypedDict):
@@ -42,7 +49,7 @@ class ScholarTreeGraphState(TypedDict):
     trace_events: list[dict[str, Any]]  # 发给前端展示树生长/飞线/时间线的事件记录
     retrieved_papers: dict[str, dict[str, Any]]  # 按 paper_id 去重保存的所有召回论文
     blackboard: dict[str, Any]  # 全局索引反思记录（重试提示、重叠警告、重新开放的节点）
-    backtrack_count: int  # 中循环已触发的回溯轮数
+    backtrack_count: int  # 证据树审计与报告评审共用的回溯轮数
     revision_count: int  # 外循环已安排的报告修订次数
     revision_feedback: list[str]  # 质量门禁发现的待修订问题
 
@@ -71,6 +78,7 @@ def build_scholartree_graph(
     enable_blackboard: bool | None = None,
     max_backtracks: int = 1,
     max_revisions: int = 1,
+    enable_llm_critic: bool = False,
 ) -> StateGraph:
     """组装 ScholarTree 的六节点三循环状态图（这里只定义“站点”和“连线”，还没有运行）。"""
     # 缓存 MCP 工具清单，只在第一轮探索时向 tool_bus 查询一次
@@ -85,12 +93,22 @@ def build_scholartree_graph(
         if on_stage is not None:
             on_stage(name)
 
-    def record(events: list[dict[str, Any]], event: dict[str, Any]) -> None:
+    def record(
+        events: list[dict[str, Any]], event: dict[str, Any], *, suffix: str = ""
+    ) -> None:
         # 记录轨迹事件供回放（跳过逐字流式碎片 writer_chunk，避免事件数组过大）
         if event["type"] != "writer_chunk":
+            if suffix:
+                event["step_id"] += suffix
             events.append(event)
         if on_event is not None:
             on_event(event)
+
+    def copy_blackboard(state: ScholarTreeGraphState) -> dict[str, list[str]]:
+        return {
+            key: list(state.get("blackboard", {}).get(key, []))
+            for key in ("notes", "overlap_warnings", "reopened_nodes")
+        }
 
     # ---------- 第 1 站：初始化根节点 N0 ----------
     async def init_root(state: ScholarTreeGraphState) -> dict[str, Any]:
@@ -165,10 +183,7 @@ def build_scholartree_graph(
     async def reflect_tree(state: ScholarTreeGraphState) -> dict[str, Any]:
         tree = HETTree.model_validate(state["tree_json"])
         events = state.get("trace_events", []).copy()
-        blackboard = {
-            key: list(state.get("blackboard", {}).get(key, []))
-            for key in ("notes", "overlap_warnings", "reopened_nodes")
-        }
+        blackboard = copy_blackboard(state)
         # 审计一：只比较不同一级分支的已确认叶节点，按论文 ID 计算 Jaccard 重叠率。
         leaves = [
             node for node in tree.nodes.values()
@@ -267,7 +282,8 @@ def build_scholartree_graph(
         stage("reconcile")
         tree = HETTree.model_validate(state["tree_json"])
         events = state.get("trace_events", []).copy()
-        sink = partial(record, events)
+        suffix = f":{state['backtrack_count']}" if state.get("report_json") else ""
+        sink = partial(record, events, suffix=suffix)
         # 兜底收尾：如果是因为达到 max_steps 跳出循环，把残余的 exploring 节点强制确认或终止
         for node in tree.nodes.values():
             if node.status != "exploring":
@@ -297,19 +313,25 @@ def build_scholartree_graph(
         stage("write")
         tracked = UsageTrackingClient(llm_client)
         events = state.get("trace_events", []).copy()
+        tree = HETTree.model_validate(state["tree_json"])
+        is_revision = bool(state.get("revision_feedback") and state.get("report_json"))
+        previous = SurveyReport.model_validate(state["report_json"]) if is_revision else None
+        suffix = ""
+        if state.get("report_json"):
+            suffix = f":{state.get('backtrack_count', 0)}:{state.get('revision_count', 0)}"
         # 基于汇总后的整棵树和对齐表写综述（大树自动两阶段分章流式写作 + 校验与顺序重排引文）
         report, _ = await write_traceable_survey(
-            HETTree.model_validate(state["tree_json"]),
+            tree,
             state["reconciled_tables"],
             tracked,
             language=language,
-            on_event=partial(record, events),
+            on_event=partial(record, events, suffix=suffix),
             stream=on_event is not None,
             revision_feedback=state.get("revision_feedback") or None,
-            previous_markdown=(state.get("report_json") or {}).get("markdown")
-            if state.get("revision_feedback")
-            else None,
+            previous_markdown=previous.markdown if previous else None,
         )
+        if previous and is_revision_regression(previous, report, tree, state["reconciled_tables"]):
+            report = previous
         metrics = _add_usage(state, tracked)
         report.metrics.update(metrics, total_tool_calls=state["total_tool_calls"])
         report.trace_events = events
@@ -321,47 +343,89 @@ def build_scholartree_graph(
             "revision_feedback": [],
         }
 
-    # ---------- 第 6 站：确定性报告质量门禁（外循环，有限次修订） ----------
+    # ---------- 第 6 站：先检查确定性规则，再按预算评审报告 ----------
     async def verify_report(state: ScholarTreeGraphState) -> dict[str, Any]:
         report = SurveyReport.model_validate(state["report_json"])
         tree = HETTree.model_validate(state["tree_json"])
         issues = evaluate_report_quality(report, tree, state["reconciled_tables"])
         events = state.get("trace_events", []).copy()
         revision_count = state.get("revision_count", 0)
-        if issues and revision_count < max_revisions:
-            next_rev = revision_count + 1
-            emit(
-                partial(record, events),
-                "report_verified",
-                f"verify:{revision_count}",
-                tree.root_id,
-                action="revise",
-                issues=issues,
-                revision=next_rev,
-            )
-            return {
-                "revision_feedback": issues,
-                "revision_count": next_rev,
-                "trace_events": events,
-            }
+        backtrack_count = state.get("backtrack_count", 0)
+        can_revise = revision_count < max_revisions
+        can_backtrack = (
+            backtrack_count < max_backtracks and state["step_count"] < state["max_steps"]
+        )
+        step_id = f"verify:{backtrack_count}:{revision_count}"
+        sink = partial(record, events)
+        updates: dict[str, Any] = {"revision_feedback": [], "trace_events": events}
         if issues:
+            if can_revise:
+                emit(
+                    sink, "report_verified", step_id, tree.root_id,
+                    source="rules", action="revise", issues=issues, revision=revision_count + 1,
+                )
+                return {
+                    "revision_feedback": issues,
+                    "revision_count": revision_count + 1,
+                    "trace_events": events,
+                }
             emit(
-                partial(record, events),
-                "report_verified",
-                f"verify:{revision_count}",
-                tree.root_id,
-                action="max_revisions_reached",
-                issues=issues,
+                sink, "report_verified", step_id, tree.root_id,
+                source="rules", action="max_revisions_reached", issues=issues,
             )
-        # 达到修订上限时仍返回已校验的报告，并保留最终门禁事件供回放。
+        elif enable_llm_critic and (can_revise or can_backtrack):
+            tracked = UsageTrackingClient(llm_client)
+            started = monotonic()
+            critique = await critique_survey_report(
+                report, tree, state["reconciled_tables"], tracked,
+                language=language, allow_backtrack=can_backtrack, allow_revision=can_revise,
+            )
+            usage = _add_usage(state, tracked)
+            updates.update(usage)
+            report.metrics.update(usage)
+            decision: dict[str, Any] = {"action": "pass", "issues": []}
+            if critique.verdict == "backtrack_tree" and can_backtrack and critique.weak_node_ids:
+                blackboard = copy_blackboard(state)
+                reopened = critique.weak_node_ids[:2]
+                hint = " ".join(critique.issues)[:200] or "Retrieve missing core evidence."
+                if critique.suggested_queries:
+                    hint += f"; try queries: {', '.join(critique.suggested_queries[:2])}"
+                for nid in reopened:
+                    node = tree.reopen_node(nid)
+                    blackboard["reopened_nodes"].append(nid)
+                    blackboard["notes"].append(
+                        f"Critic backtrack for {nid} ({node.sub_topic[:50]}): {hint}"
+                    )
+                updates.update(
+                    tree_json=tree.model_dump(mode="json"),
+                    blackboard=blackboard,
+                    backtrack_count=backtrack_count + 1,
+                )
+                decision.update(
+                    action="backtrack", issues=critique.issues, reopened=reopened,
+                    suggested_queries=critique.suggested_queries,
+                )
+            elif critique.verdict == "revise_writing" and can_revise and critique.issues:
+                next_rev = revision_count + 1
+                updates.update(revision_feedback=critique.issues, revision_count=next_rev)
+                decision.update(action="revise", issues=critique.issues, revision=next_rev)
+            emit(
+                sink, "report_verified", step_id, tree.root_id,
+                started=started,
+                prompt_tokens=tracked.usage["prompt_tokens"],
+                completion_tokens=tracked.usage["completion_tokens"],
+                source="llm_critic",
+                **decision,
+            )
+            if decision["action"] == "backtrack":
+                stage("retrieve")
         report.trace_events = events
-        return {
-            "revision_feedback": [],
-            "trace_events": events,
-            "report_json": report.model_dump(mode="json"),
-        }
+        return {**updates, "report_json": report.model_dump(mode="json")}
 
     def route_after_verify(state: ScholarTreeGraphState) -> str:
+        active = any(node["status"] == "exploring" for node in state["tree_json"]["nodes"].values())
+        if active and state["step_count"] < state["max_steps"]:
+            return "top_down_explore"
         return "write_report" if state.get("revision_feedback") else END
 
     # ---------- 正式用 LangGraph 把 6 个站点连成一张有向循环图 ----------
@@ -389,11 +453,13 @@ def build_scholartree_graph(
         route_after_reflect,
         {"top_down_explore": "top_down_explore", "bottom_up_aggregate": "bottom_up_aggregate"},
     )
-    # 6. 汇总后撰写并校验报告；外循环根据门禁反馈修订，或结束运行
+    # 6. 报告评审后补充检索、修订或结束运行
     graph.add_edge("bottom_up_aggregate", "write_report")
     graph.add_edge("write_report", "verify_report")
     graph.add_conditional_edges(
-        "verify_report", route_after_verify, {"write_report": "write_report", END: END}
+        "verify_report",
+        route_after_verify,
+        {"top_down_explore": "top_down_explore", "write_report": "write_report", END: END},
     )
     return graph
 
@@ -418,6 +484,7 @@ async def run_scholartree(
     enable_blackboard: bool | None = None,
     max_backtracks: int = 1,
     max_revisions: int = 1,
+    enable_llm_critic: bool = False,
 ) -> SurveyReport:
     """整个 ScholarTree 的总执行入口：装好初始状态 -> 建图 -> 编译并启动运行 -> 返回最终报告。"""
     topic = topic.strip()
@@ -465,9 +532,10 @@ async def run_scholartree(
             enable_blackboard=enable_blackboard,
             max_backtracks=max_backtracks,
             max_revisions=max_revisions,
+            enable_llm_critic=enable_llm_critic,
         )
         # 默认留出 12 步供固定节点和两层回环使用；自定义更大回溯/修订上限时相应增加余量。
-        recursion_overhead = max(12, 6 + max_backtracks + 2 * max_revisions)
+        recursion_overhead = max(12, 6 + 4 * max_backtracks + 2 * max_revisions)
         if checkpoint_db is None:
             # 无断点存档模式：compile() 把图纸编译成可执行应用，ainvoke() 塞进初始 state 跑完
             # recursion_limit 默认设为 max_steps + 12，涵盖反思、门禁及额外修订等节点步数

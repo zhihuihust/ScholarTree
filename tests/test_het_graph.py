@@ -32,7 +32,9 @@ from scholartree.agent.llm_client import (
 from scholartree.agent.top_down_explorer import explore_frontier_step
 from scholartree.agent.traceable_writer import (
     CitationEntry,
+    SurveyCritique,
     SurveyReport,
+    critique_survey_report,
     evaluate_report_quality,
     verify_citations,
     write_traceable_survey,
@@ -78,7 +80,7 @@ def test_messages_expose_only_isolated_branch_observations(bus):
     tree = HETTree.create_root("root")
     controller = HETController(ScriptedMockLLMClient(), [], max_depth=3, max_nodes=24)
     root_system, _ = controller.build_messages(tree, tree.root_id)
-    assert "Depth: 0/3. Branch scope: core. Tree nodes: 1/24" in root_system["content"]
+    assert "Depth: 0/3. Tree nodes: 1/24" in root_system["content"]
     assert "remaining budget: 23; active frontier siblings: 1" in root_system["content"]
     tree.nodes["N0"].summary_h = "parent compressed"
     first, second = tree.split_node("N0", ["first", "second"], scopes=["core", "focused"])
@@ -86,17 +88,23 @@ def test_messages_expose_only_isolated_branch_observations(bus):
     tree.record_observation(first.node_id, "tool", {}, "PRIVATE RAW SIBLING")
     tree.record_observation(second.node_id, "tool", {}, "OWN RAW")
     system, user = controller.build_messages(tree, second.node_id)
-    assert "Depth: 1/3. Branch scope: focused. Tree nodes: 3/24" in system["content"]
+    assert "Depth: 1/3. Tree nodes: 3/24" in system["content"]
     assert "remaining budget: 21; active frontier siblings: 2" in system["content"]
-    assert "Allowed now: ToolCall, ConfirmLeaf, Abort." in system["content"]
+    assert "Allowed now: ToolCall, ConfirmLeaf, Abort, SplitSubTopics." in system["content"]
     assert controller.split_slots(tree, first) == 4
-    assert controller.split_slots(tree, second) == 0
+    assert controller.split_slots(tree, second) == 4
     context = json.loads(user["content"])
     assert context == tree.get_isolated_context(second.node_id)
     assert context["parent_summary"] == "parent compressed"
     assert context["prev_sibling_summary"] == "sibling compressed"
     assert "OWN RAW" in user["content"]
     assert "PRIVATE RAW SIBLING" not in user["content"]
+
+    child, _ = tree.split_node(second.node_id, ["child", "sibling"])
+    deepest, _ = tree.split_node(child.node_id, ["deepest", "sibling"])
+    deepest_system, _ = controller.build_messages(tree, deepest.node_id)
+    assert controller.split_slots(tree, deepest) == 0
+    assert "Allowed now: ToolCall, ConfirmLeaf, Abort." in deepest_system["content"]
 
 
 def test_blackboard_stays_compact_and_preserves_isolated_user_context():
@@ -125,6 +133,7 @@ def test_blackboard_stays_compact_and_preserves_isolated_user_context():
     assert len(board) <= 800
     truncated = build_blackboard(tree, current.node_id, notes=notes, max_chars=64)
     assert len(truncated) <= 64 and truncated.endswith("...")
+    assert notes[0] in truncated
 
     model = ScriptedMockLLMClient()
     controller = HETController(model, [], enable_blackboard=True, blackboard_notes=notes)
@@ -1095,13 +1104,14 @@ async def test_reflect_tree_dedups_cross_branch_overlap_and_backtracks_empty_bra
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("repair", [True, False])
+@pytest.mark.parametrize(("repair", "critic"), [(True, False), (False, False), (False, True)])
 async def test_verify_report_triggers_single_bounded_revision_when_quality_fails(
-    repair, bus, monkeypatch, tmp_path
+    repair, critic, bus, monkeypatch, tmp_path
 ):
     reconcile = bus.call_tool
     drafts = []
     events = []
+    critic_calls = []
     weak_draft = "# Review\n\nThe study reports a result."
     good_draft = (
         "# Review\n\n## Findings\n\nThe experiment reports accuracy on the EvalBench "
@@ -1121,6 +1131,9 @@ async def test_verify_report_triggers_single_bounded_revision_when_quality_fails
             if not context["local_observations"]:
                 return call("benchmark evaluation")
             return leaf(metric_table={"benchmark": "EvalBench", "method": "Model", "accuracy": 95})
+        if system.startswith("Survey critic."):
+            critic_calls.append(context)
+            return {"verdict": "pass"}
         assert system.startswith("Traceable survey writer.")
         drafts.append(context)
         if len(drafts) == 1:
@@ -1140,7 +1153,7 @@ async def test_verify_report_triggers_single_bounded_revision_when_quality_fails
     monkeypatch.setattr(bus, "call_tool", tools)
     report, state = await _run_checkpointed_graph(
         tmp_path, bus, ScriptedMockLLMClient(complete), max_depth=0, max_revisions=1,
-        on_event=events.append,
+        on_event=events.append, enable_llm_critic=critic,
     )
     assert len(drafts) == 2 and state["revision_count"] == 1 and state["revision_feedback"] == []
     assert state["total_tool_calls"] == 2
@@ -1148,6 +1161,7 @@ async def test_verify_report_triggers_single_bounded_revision_when_quality_fails
         report, HETTree.model_validate(report.tree), report.reconciled_tables
     )
     verified = [event for event in report.trace_events if event["type"] == "report_verified"]
+    assert not critic_calls and all(event["source"] == "rules" for event in verified)
     assert verified[0]["action"] == "revise" and verified[0]["revision"] == 1
     assert verified[0]["issues"] == drafts[1]["revision_feedback"]
     assert all(event["prompt_tokens"] == event["completion_tokens"] == 0 for event in verified)
@@ -1163,6 +1177,186 @@ async def test_verify_report_triggers_single_bounded_revision_when_quality_fails
     else:
         assert issues and verified[1]["action"] == "max_revisions_reached"
         assert len(verified) == 2 and report.markdown.startswith(weak_draft)
+
+
+_REVIEW_DRAFT = (
+    "# Review\n\n## Methods\n\nThe study compares experimental methods under a "
+    "controlled evaluation protocol [1].\n\n## Results\n\n"
+    "The reported findings are specific to the evaluation setting [1]."
+)
+
+
+def _assert_trace_usage(report):
+    for key in ("prompt_tokens", "completion_tokens"):
+        assert report.metrics[key] == sum(event[key] for event in report.trace_events)
+    assert report.metrics["total_tokens"] == (
+        report.metrics["prompt_tokens"] + report.metrics["completion_tokens"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["pass", "invalid_json", "exception", "revise", "rollback"])
+async def test_critic_review_and_bounded_revision(scenario, bus, monkeypatch, tmp_path):
+    reviews, drafts = [], []
+    issue = "Correct the reported evaluation setting."
+    corrected = _REVIEW_DRAFT.replace("evaluation setting", "held-out test set")
+    reconcile = bus.call_tool
+
+    async def tools(name, args):
+        if name == "hybrid_search_fulltext":
+            return [HIT]
+        return await reconcile(name, args)
+
+    def complete(messages):
+        system = messages[0]["content"]
+        payload = json.loads(messages[-1]["content"])
+        if system.startswith("HET controller"):
+            return leaf() if payload["local_observations"] else call("methods")
+        if system.startswith("Survey critic."):
+            reviews.append(payload)
+            if scenario == "invalid_json":
+                return "{"
+            if scenario == "exception":
+                raise RuntimeError("Critic unavailable")
+            if scenario == "pass":
+                return {"verdict": "pass"}
+            return {"verdict": "revise_writing", "issues": [issue, " ", f" {issue} "]}
+        assert system.startswith("Traceable survey writer.")
+        drafts.append(payload)
+        if len(drafts) == 1:
+            return _REVIEW_DRAFT
+        return "# Truncated [999]" if scenario == "rollback" else corrected
+
+    monkeypatch.setattr(bus, "call_tool", tools)
+    report, state = await _run_checkpointed_graph(
+        tmp_path, bus, ScriptedMockLLMClient(complete), enable_llm_critic=True,
+        max_depth=0, max_backtracks=0, max_revisions=1,
+    )
+    (review,) = reviews
+    assert review["draft_body"].strip() == _REVIEW_DRAFT
+    assert review["evidence_registry"][0]["claim"] == "A finding"
+    assert review["allow_revision"] and not review["allow_backtrack"]
+    (event,) = [e for e in report.trace_events if e["type"] == "report_verified"]
+    assert event["source"] == "llm_critic"
+    if scenario != "exception":
+        assert event["prompt_tokens"] > 0 and event["completion_tokens"] > 0
+    revise = scenario in {"revise", "rollback"}
+    assert state["revision_count"] == int(revise) and state["revision_feedback"] == []
+    assert len(drafts) == 1 + int(revise)
+    if revise:
+        assert event["action"] == "revise" and event["revision"] == 1
+        assert drafts[1]["revision_feedback"] == [issue]
+        assert drafts[1]["previous_draft"] == _REVIEW_DRAFT
+    else:
+        assert event["action"] == "pass" and not event["issues"]
+        assert report.trace_events[-1] == event
+    expected = corrected if scenario == "revise" else _REVIEW_DRAFT
+    assert report.markdown.startswith(expected + "\n\n## References")
+    assert report.traceability_links["1"] == report.citations[0]
+    assert report.metrics["citation_count"] == 2
+    assert report.metrics["valid_citation_rate"] == report.metrics["citation_coverage"] == 1.0
+    assert report.metrics["total_tool_calls"] == state["total_tool_calls"] == 2
+    assert report.retrieved_papers[0]["paper_id"] == "paper"
+    _assert_trace_usage(report)
+
+
+@pytest.mark.asyncio
+async def test_critic_reopens_only_weak_leaf_then_writes_fresh_report(bus, monkeypatch, tmp_path):
+    issue = "Missing held-out evaluation evidence."
+    query = "held-out experimental evaluation"
+    searches, drafts, reviews = [], [], []
+    reconcile = bus.call_tool
+
+    async def tools(name, args):
+        if name != "hybrid_search_fulltext":
+            return await reconcile(name, args)
+        searches.append(args["query"])
+        paper = "new-paper" if args["query"] == query else args["query"]
+        return [{**HIT, "paper_id": paper}]
+
+    def complete(messages):
+        system = messages[0]["content"]
+        payload = json.loads(messages[-1]["content"])
+        if system.startswith("Survey critic."):
+            reviews.append(payload)
+            return {
+                "verdict": "backtrack_tree", "issues": [issue],
+                "weak_node_ids": ["N0", "unknown", "N0.2", "N0.2"],
+                "suggested_queries": [query, "", query],
+            }
+        if system.startswith("Bottom-up synthesis"):
+            return "Summary of methods and results."
+        if system.startswith("Traceable survey writer."):
+            drafts.append(payload)
+            if any(item["paper_id"] == "new-paper" for item in payload["evidence_registry"]):
+                return _REVIEW_DRAFT + " Held-out results are now available [2]."
+            return _REVIEW_DRAFT
+        if payload["node_id"] == "N0":
+            return {
+                "action_type": "SplitSubTopics", "reasoning": "Separate methods from results.",
+                "sub_topics": ["Methods", "Results"],
+            }
+        if not payload["local_observations"]:
+            return call(query if query in system else payload["node_id"])
+        hit = payload["local_observations"][0]["result"][0]
+        return leaf(paper_id=hit["paper_id"])
+
+    monkeypatch.setattr(bus, "call_tool", tools)
+    report, state = await _run_checkpointed_graph(
+        tmp_path, bus, ScriptedMockLLMClient(complete), enable_llm_critic=True,
+        max_backtracks=1, max_revisions=0, max_tool_calls_per_node=1,
+    )
+    (review,) = reviews
+    assert review["allow_backtrack"] and not review["allow_revision"]
+    assert review["reopenable_nodes"] == ["N0.1", "N0.2"]
+    assert state["backtrack_count"] == 1 and state["revision_count"] == 0
+    assert sorted(searches[:2]) == ["N0.1", "N0.2"] and searches[2:] == [query]
+    assert len(drafts) == 2 and all("revision_feedback" not in draft for draft in drafts)
+    (event,) = [e for e in report.trace_events if e["type"] == "report_verified"]
+    assert event["source"] == "llm_critic" and event["action"] == "backtrack"
+    assert event["reopened"] == state["blackboard"]["reopened_nodes"] == ["N0.2"]
+    assert event["suggested_queries"] == [query]
+    (note,) = state["blackboard"]["notes"]
+    assert issue in note and query in note
+    after = report.trace_events[report.trace_events.index(event) + 1:]
+    assert [e["type"] for e in after] == [
+        "tool_started", "tool_finished", "node_confirmed", "aggregate_started",
+        "aggregate_finished", "writer_started", "writer_finished",
+    ]
+    assert after[0]["node_id"] == "N0.2"
+    assert "Held-out results" in report.markdown
+    assert [entry.paper_id for entry in report.citations] == ["N0.1", "new-paper"]
+    _assert_trace_usage(report)
+
+
+@pytest.mark.asyncio
+async def test_critic_sanitizes_routes_and_skips_review_without_budget():
+    tree = HETTree.create_root("Topic")
+    tree.abort_node("N0", "No evidence")
+    report = SurveyReport(
+        topic=tree.topic, tree=tree.model_dump(), markdown="a" * 17000 + "\n## References\n",
+        reconciled_tables={}, citations=[], metrics={},
+    )
+    requests = []
+
+    def complete(messages):
+        requests.append(json.loads(messages[-1]["content"]))
+        return {"verdict": "backtrack_tree", "issues": [" Fix "], "weak_node_ids": ["bad"]}
+
+    model = ScriptedMockLLMClient(complete)
+    assert await critique_survey_report(
+        report, tree, {}, model, allow_backtrack=False, allow_revision=False
+    ) == SurveyCritique()
+    assert not requests
+    assert await critique_survey_report(report, tree, {}, model) == SurveyCritique(
+        verdict="revise_writing", issues=["Fix"]
+    )
+    assert requests[0]["reopenable_nodes"] == ["N0"]
+    body = requests[0]["draft_body"]
+    assert len(body) <= 16000 and "middle truncated" in body and "References" not in body
+    assert await critique_survey_report(
+        report, tree, {}, model, allow_revision=False
+    ) == SurveyCritique()
 
 
 @pytest.mark.asyncio
@@ -1455,25 +1649,19 @@ async def test_open_domain_holter_research_is_citable_and_tracks_all_retrievals(
             return "Holter monitoring evidence spans signal processing and detection."
         if system.startswith("Traceable survey writer"):
             return "# 动态心电图\n\n动态心电图可记录间歇性异常 [1]。检测效果需按信号质量评估 [2]。"
-        assert "4–7 for focused leaf sub-questions, 8–12 for broad overview branches" in system
+        assert "At depth 0, if SplitSubTopics is allowed" in system
+        assert "Never pin specific paper names or acronyms into sub_topics" in system
+        assert "Only when a node is already concrete" in system
+        assert "fetch_arxiv_fulltext if helpful" in system
+        assert "hybrid_search_fulltext only for local NLP/QA" in system
         node = json.loads(messages[-1]["content"])
         if node["node_id"] == "N0":
-            assert "Let the topic and evidence determine how many children to open" in system
-            assert "Prefer 2–3 children on core branches" not in system
-            assert "include sub_topic_scopes in the same order and length" in system
-            assert "leaves, even when their siblings merit further splitting" in system
             return {
                 "action_type": "SplitSubTopics",
                 "reasoning": "Explore two technical areas.",
                 "sub_topics": ["长时程信号去噪", "心律失常检测"],
                 "summary_h": "信号预处理与心律失常检测。",
             }
-        assert "run a targeted literature lookup" in system
-        assert "Avoid running search_arxiv_metadata twice in a row" in system
-        assert "inspect 1–2 standout papers with fetch_arxiv_fulltext" in system
-        assert "hybrid_search_fulltext when the topic may overlap" in system
-        assert "immediately pivot to fetch_arxiv_fulltext" in system
-        assert "use get_citation_graph to trace" in system
         assert node["parent_summary"] == "信号预处理与心律失常检测。"
         denoising = node["node_id"] == "N0.1"
         if not node["local_observations"]:

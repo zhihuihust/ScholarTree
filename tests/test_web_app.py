@@ -60,7 +60,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'id="depth-picker-btn"' not in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261223b"' in home.text
+            assert f'/static/{name}?v=20261223c"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -88,10 +88,10 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        versioned_styles = client.get("/static/styles.css?v=20261223b")
+        versioned_styles = client.get("/static/styles.css?v=20261223c")
         assert versioned_styles.headers["Cache-Control"] == "public, max-age=31536000, immutable"
         assert client.get("/static/styles.css").headers["Cache-Control"] == "no-store, max-age=0"
-        assert client.get("/static/app.js").text.count("?v=20261223b") == 2
+        assert client.get("/static/app.js").text.count("?v=20261223c") == 2
         presets_response = client.get("/api/presets")
         assert presets_response.headers["Cache-Control"] == "no-store, max-age=0"
         presets = presets_response.json()
@@ -674,6 +674,9 @@ def test_live_missing_key_and_bilingual_writer_dispatch(web, monkeypatch, tmp_pa
         assert result["mode"] == "api"
         assert result["token_accounting"] == "provider_usage_with_estimate_if_missing"
         assert "## 参考文献" in result["het"]["markdown"] and result["flat"]
+        (review,) = [e for e in result["trace_events"] if e["type"] == "report_verified"]
+        assert review["source"] == "llm_critic" and review["action"] == "pass"
+        assert review["prompt_tokens"] > 0
         writer = [
             turn["content"]
             for request in messages

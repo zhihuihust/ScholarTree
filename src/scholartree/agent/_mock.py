@@ -506,6 +506,8 @@ def mock_completion(
     messages: Messages, simulate_invalid_action: bool, policy: MockPolicy = _ENGLISH
 ) -> str | dict[str, Any]:
     system, user = messages[0]["content"], messages[-1]["content"]
+    if system.startswith("Survey critic"):
+        return {"verdict": "pass", "issues": [], "weak_node_ids": [], "suggested_queries": []}
     if system.startswith("Traceable survey writer") or user.startswith("Traceable survey writer"):
         return policy.survey(json.loads(user.split("\n", 1)[-1]))
     if system.startswith("Bottom-up synthesis"):

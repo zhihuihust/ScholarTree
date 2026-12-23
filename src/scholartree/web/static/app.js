@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261223b";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261223b";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261223c";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261223c";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -611,6 +611,7 @@ function runState(report, controller = null) {
 const replayEventWeights = {
   node_created: 175, node_split: 215, tool_started: 55, tool_finished: 145,
   node_confirmed: 95, node_aborted: 95, aggregate_started: 180, aggregate_finished: 180,
+  tree_reflected: 140, report_verified: 140,
 };
 
 function stopShowcaseReplay() {
@@ -769,6 +770,7 @@ async function research(event, showcase = null) {
         applyTraceEvent(run, event);
         if (state.viewingActive) renderLiveEvent(event);
         if (event.type === "writer_started") {
+          run.streamingMarkdown = "";
           run.streaming = true;
           if (state.viewingActive) renderStreamingSurvey();
         }
@@ -1333,15 +1335,17 @@ function selectTab(name, focus = false) {
   }
 }
 
-const phases = ["aggregate", "writer"];
+const phases = ["tree_reflected", "aggregate", "writer", "report_verified"];
 const stepStyle = {
   node_created: ["plus", "created"],
   tool: ["search", "lookup"],
   node_split: ["tree", "branch"],
   node_confirmed: ["check", "confirmed"],
   node_aborted: ["close", "stopped"],
+  tree_reflected: ["layers", "align"],
   aggregate: ["layers", "align"],
   writer: ["book", "write"],
+  report_verified: ["check", "confirmed"],
 };
 
 function compactNumber(value) {
@@ -1367,6 +1371,11 @@ function stepTitle(event) {
     case "node_split": return label("splitStep", count(event.children.length));
     case "node_confirmed": return label("confirmStep", count(event.evidence_count));
     case "node_aborted": return label("abortStep");
+    case "tree_reflected":
+      return label(event.action === "backtrack" ? "tree_reflected_backtrack" : "tree_reflected_dedup");
+    case "report_verified":
+      return label(event.action === "max_revisions_reached" ?
+        "report_verified_max_revisions" : `report_verified_${event.action}`);
     case "aggregate_finished": return label(event.type, count(event.table_count));
     case "writer_finished": return label(event.type, count(event.citation_count));
     default: return label(event.type);
@@ -1406,6 +1415,10 @@ function renderExecutionStatus() {
 
 function stepDetails(event) {
   const body = el("div", "step-body");
+  for (const issue of event.issues ?? []) body.append(el("p", null, issue));
+  if (event.suggested_queries?.length) {
+    body.append(el("strong", null, label("query")), el("p", null, event.suggested_queries.join(" · ")));
+  }
   if (event.tool_args) {
     const query = el("div", "step-query");
     query.append(el("strong", null, label("query")), el("pre", "mono", JSON.stringify(event.tool_args, null, 2)));
@@ -1465,7 +1478,7 @@ function renderStep(event) {
   symbol.append(icon(glyph));
   const copy = el("span", "step-copy");
   copy.append(el("strong", null, stepTitle(event)));
-  const query = event.children?.map((child) => child.node_id).join(" · ") ||
+  const query = event.reopened?.join(" · ") || event.children?.map((child) => child.node_id).join(" · ") ||
     [event.tool_args?.paper_id, event.tool_args?.query].filter(Boolean).join(" · ");
   if (query) copy.append(el("span", "step-preview", query));
   const running = event.type.endsWith("_started") && (state.viewingActive || state.viewedRun.replaying);
@@ -1513,7 +1526,9 @@ function renderBranches() {
   }));
   for (const id of phases) {
     const event = findStep(id);
-    const done = event?.type.endsWith("_finished");
+    const review = id === "tree_reflected" || id === "report_verified";
+    if (review && !event) continue;
+    const done = review || event?.type.endsWith("_finished");
     const active = Boolean(event) && !done && (state.viewingActive || state.viewedRun.replaying);
     pills.push({
       id, title: label(id), status: done ? id : active ? "exploring" : "queued",
@@ -1571,6 +1586,9 @@ function renderClock() {
 
 function collectEvent(run, event) {
   const time = Date.parse(event.ts);
+  if (Array.isArray(event.reopened) && Number.isFinite(time)) {
+    for (const id of event.reopened) run.nodeTimes.set(id, { started: time, duration: null });
+  }
   if (event.type === "node_created") {
     if (Number.isFinite(time)) run.nodeTimes.set(event.node_id, { started: time, duration: null });
     if (run.groupedChildren.has(event.node_id)) return;
@@ -1599,6 +1617,18 @@ function applyTraceEvent(run, event) {
     node.token_usage += event.prompt_tokens + event.completion_tokens;
   }
   switch (event.type) {
+    case "tree_reflected":
+    case "report_verified":
+      if (Array.isArray(event.reopened)) {
+        for (const id of event.reopened) {
+          if (!nodes[id]) continue;
+          nodes[id].status = "exploring";
+          nodes[id].evidence_count = 0;
+          nodes[id].summary_h = "";
+          nodes[id].tool_calls_count = 0;
+        }
+      }
+      break;
     case "tool_finished":
       node.tool_calls_count += 1;
       for (const paper of event.papers) {

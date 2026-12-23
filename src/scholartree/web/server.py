@@ -306,6 +306,7 @@ async def _run_research(
             max_depth=data.max_depth,
             max_nodes=max_nodes,
             max_steps=max_steps,
+            enable_llm_critic=config is not None,
             on_stage=on_stage,
             on_event=on_event,
             **options,
