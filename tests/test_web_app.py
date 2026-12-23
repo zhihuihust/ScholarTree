@@ -1,5 +1,6 @@
 """Bilingual offline reports and the local web application's public API."""
 
+import asyncio
 import json
 import re
 import shutil
@@ -60,7 +61,7 @@ def test_root_assets_and_bilingual_presets(web):
         assert "research-form" in home.text and "ScholarTree" in home.text
         assert 'id="depth-picker-btn"' not in home.text
         for name in ("favicon.svg", "styles.css", "app.js"):
-            assert f'/static/{name}?v=20261223c"' in home.text
+            assert f'/static/{name}?v=20261224a"' in home.text
         breadcrumb = home.text.split('<div class="workspace-breadcrumb">', 1)[1].split(
             "</div>", 1
         )[0]
@@ -88,10 +89,10 @@ def test_root_assets_and_bilingual_presets(web):
         assert not re.search(r'\b(?:src|href)="(?:https?:)?//', home.text)
         for name in ("styles.css", "app.js", "i18n.js", "tree_viz.js", "favicon.svg"):
             assert client.get(f"/static/{name}").status_code == 200
-        versioned_styles = client.get("/static/styles.css?v=20261223c")
+        versioned_styles = client.get("/static/styles.css?v=20261224a")
         assert versioned_styles.headers["Cache-Control"] == "public, max-age=31536000, immutable"
         assert client.get("/static/styles.css").headers["Cache-Control"] == "no-store, max-age=0"
-        assert client.get("/static/app.js").text.count("?v=20261223c") == 2
+        assert client.get("/static/app.js").text.count("?v=20261224a") == 2
         presets_response = client.get("/api/presets")
         assert presets_response.headers["Cache-Control"] == "no-store, max-age=0"
         presets = presets_response.json()
@@ -505,6 +506,168 @@ def test_history_read_and_delete_require_ownership_and_survive_restart(web):
         assert first.get(route).json() == payload
         assert first.delete(route).status_code == 204
         assert first.get("/api/runs").json() == []
+
+
+def _research_payload(data):
+    return {
+        "run_id": server.uuid4().hex,
+        "created_at": server.timestamp(),
+        "topic": data.topic,
+        "language": data.language,
+        "mode": "demo",
+        "flat": None,
+    }
+
+
+@pytest.mark.parametrize("stream_first", [False, True])
+def test_research_replays_saved_payload_in_both_formats(web, monkeypatch, stream_first):
+    app, _ = web
+    now = 0.0
+    calls = []
+
+    async def run(data, config, on_stage, *_):
+        calls.append(data.topic)
+        if on_stage:
+            on_stage("root")
+        return _research_payload(data)
+
+    monkeypatch.setattr(server, "_run_research", run)
+    monkeypatch.setattr(server, "monotonic", lambda: now)
+    headers = {"Idempotency-Key": "one"}
+    stream = {**headers, "Accept": server._STREAM}
+    body = {"topic": "文献", "mock": True}
+    with TestClient(app) as client:
+        def post(headers):
+            return client.post("/api/research", json=body, headers=headers)
+
+        first = post(stream if stream_first else headers)
+        saved = json.loads(first.text.splitlines()[-1])["result"] if stream_first else first.json()
+        assert post(headers).json() == saved
+        replay = post(stream)
+        assert replay.headers["content-type"].startswith(server._STREAM)
+        assert [json.loads(line) for line in replay.iter_lines()] == [{"result": saved}]
+        assert calls == ["文献"]
+        now += 601
+        assert post(headers).json()["run_id"] != saved["run_id"]
+        assert calls == ["文献", "文献"]
+
+
+@pytest.mark.asyncio
+async def test_research_duplicate_and_independent_owner_and_global_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCHOLARTREE_MAX_CONCURRENT_PER_OWNER", "2")
+    monkeypatch.setenv("SCHOLARTREE_MAX_CONCURRENT_TOTAL", "3")
+    app = server.create_app(tmp_path / "limits.sqlite")
+    started = asyncio.Queue()
+    finish = asyncio.Event()
+
+    async def run(data, *_):
+        started.put_nowait(data.topic)
+        await finish.wait()
+        return _research_payload(data)
+
+    monkeypatch.setattr(server, "_run_research", run)
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as alice,
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as bob,
+        asyncio.timeout(10),
+    ):
+        await alice.get("/")
+        await bob.get("/")
+
+        async def post(client, topic, key=None, stream=False):
+            headers = {"Idempotency-Key": key} if key else {}
+            if stream:
+                headers["Accept"] = server._STREAM
+            return await client.post(
+                "/api/research", json={"topic": topic, "mock": True}, headers=headers
+            )
+
+        tasks = []
+        try:
+            for client, topic, key, stream in (
+                (alice, "first", "a", True), (alice, "second", "b", False),
+            ):
+                tasks.append(asyncio.create_task(post(client, topic, key, stream)))
+                assert await started.get() == topic
+            duplicate = await post(alice, "first", "a")
+            assert duplicate.status_code == 409
+            assert duplicate.json()["error_code"] == "DUPLICATE_REQUEST"
+            limited = await post(alice, "third", "c")
+            assert limited.status_code == 429
+            assert limited.json()["error_code"] == "CONCURRENCY_LIMIT"
+
+            tasks.append(asyncio.create_task(post(bob, "other", "a")))
+            assert await started.get() == "other"
+            limited = await post(bob, "fourth", stream=True)
+            assert limited.status_code == 429
+            assert limited.json()["error_code"] == "CONCURRENCY_LIMIT"
+        finally:
+            finish.set()
+            responses = await asyncio.gather(*tasks)
+        assert all(response.is_success for response in responses)
+        assert (await post(alice, "third", "c")).json()["topic"] == "third"
+        assert (await post(bob, "fourth")).json()["topic"] == "fourth"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_failed_research_releases_slot_and_key(tmp_path, monkeypatch, stream):
+    monkeypatch.setenv("SCHOLARTREE_MAX_CONCURRENT_TOTAL", "1")
+    app = server.create_app(tmp_path / "retry.sqlite")
+    calls = 0
+
+    async def run(data, *_):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("unavailable")
+        return _research_payload(data)
+
+    monkeypatch.setattr(server, "_run_research", run)
+    body = {"topic": "waves", "mock": True}
+    headers = {"Idempotency-Key": "retry"}
+    with TestClient(app) as client:
+        client.get("/")
+        first = client.post(
+            "/api/research", json=body,
+            headers={**headers, "Accept": server._STREAM} if stream else headers,
+        )
+        assert first.status_code == (200 if stream else 502)
+        assert first.json()["error_code"] == "RESEARCH_FAILED"
+        assert client.post("/api/research", json=body, headers=headers).json()["topic"] == "waves"
+        assert calls == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+async def test_cancelled_research_releases_slot_and_key(tmp_path, monkeypatch, stream):
+    monkeypatch.setenv("SCHOLARTREE_MAX_CONCURRENT_TOTAL", "1")
+    app = server.create_app(tmp_path / "cancel.sqlite")
+    started = asyncio.Event()
+
+    async def run(data, *_):
+        if not started.is_set():
+            started.set()
+            await asyncio.Event().wait()
+        return _research_payload(data)
+
+    monkeypatch.setattr(server, "_run_research", run)
+    body = {"topic": "waves", "mock": True}
+    headers = {"Idempotency-Key": "cancel"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        await client.get("/")
+        async with asyncio.timeout(10):
+            pending = asyncio.create_task(client.post(
+                "/api/research", json=body,
+                headers={**headers, "Accept": server._STREAM} if stream else headers,
+            ))
+            await started.wait()
+            pending.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await pending
+            retry = await client.post("/api/research", json=body, headers=headers)
+            assert retry.json()["topic"] == "waves"
 
 
 def test_research_stream_emits_real_stages_and_persists_result(web):

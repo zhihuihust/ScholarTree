@@ -23,6 +23,7 @@ from scholartree.config import EmbeddingBackend, RerankerBackend, Settings
 from scholartree.rag.chunker import chunk_paper, load_sample_papers
 from scholartree.rag.hybrid_retriever import HybridRetriever, _tokens, local_index_lock
 from scholartree.rag.lru_cache import LRUPaperCache
+from scholartree.resilience import CircuitBreaker
 
 from .arxiv_fulltext import html_chunks, pdf_chunks
 
@@ -40,6 +41,9 @@ _FULLTEXT_MISS_UNTIL: dict[str, float] = {}
 _FULLTEXT_MISS_TTL_SECONDS = 300.0
 _FULLTEXT_MISS_LOCK = threading.Lock()
 _OPENALEX_HEADERS = {"User-Agent": "ScholarTree/1.0 (mailto:research@scholartree.local)"}
+_OPENALEX_BREAKER = CircuitBreaker("openalex")
+_ARXIV_BREAKER = CircuitBreaker("arxiv", failure_threshold=1)
+_S2_BREAKER = CircuitBreaker("semantic_scholar")
 _TABLE_TERMS = frozenset(
     (
         "accuracy benchmark comparison f1 metric metrics precision recall "
@@ -56,6 +60,11 @@ _EVIDENCE_FIELDS = {
     "source_quote",
     "year",
 }
+
+
+def reset_circuit_breakers() -> None:
+    for breaker in (_OPENALEX_BREAKER, _ARXIV_BREAKER, _S2_BREAKER):
+        breaker.reset()
 
 
 def _arxiv_id(paper_id: str) -> str:
@@ -313,28 +322,53 @@ def _extract_openalex_arxiv_id(item: dict[str, Any]) -> str:
     return ""
 
 
-def _openalex_search(query: str, max_results: int) -> list[dict[str, Any]]:
-    if max_results <= 0:
-        return []
+def _record_http_status(breaker: CircuitBreaker, status: int) -> None:
+    if status == 429 or status >= 500:
+        breaker.record_failure()
+    else:
+        breaker.release_probe()
+
+
+def _search_entries(
+    breaker: CircuitBreaker, field: str, url: str, **kwargs: Any
+) -> list[Any]:
+    """Record the outcome of an admitted metadata search, including valid empty lists."""
     try:
-        response = httpx.get(
-            "https://api.openalex.org/works",
-            params={
-                "search": query,
-                "per-page": min(max(max_results * 2, 10), 25),
-                "select": "id,doi,title,publication_year,abstract_inverted_index,"
-                "authorships,primary_location,open_access,locations",
-            },
-            headers=_OPENALEX_HEADERS,
-            timeout=8.0,
-        )
-        response.raise_for_status()
+        response = httpx.get(url, **kwargs)
+        if response.status_code != 200:
+            _record_http_status(breaker, response.status_code)
+            return []
         payload = response.json()
+    except httpx.HTTPStatusError as exc:
+        _record_http_status(breaker, exc.response.status_code)
+        return []
     except (httpx.HTTPError, OSError, ValueError):
+        breaker.record_failure()
         return []
-    entries = payload.get("results") if isinstance(payload, dict) else None
+    entries = payload.get(field) if isinstance(payload, dict) else None
     if not isinstance(entries, list):
+        breaker.record_failure()
         return []
+    breaker.record_success()
+    return entries
+
+
+def _openalex_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    if max_results <= 0 or not _OPENALEX_BREAKER.allow_request():
+        return []
+    entries = _search_entries(
+        _OPENALEX_BREAKER,
+        "results",
+        "https://api.openalex.org/works",
+        params={
+            "search": query,
+            "per-page": min(max(max_results * 2, 10), 25),
+            "select": "id,doi,title,publication_year,abstract_inverted_index,"
+            "authorships,primary_location,open_access,locations",
+        },
+        headers=_OPENALEX_HEADERS,
+        timeout=8.0,
+    )
     results = []
     for item in entries:
         if not isinstance(item, dict) or not isinstance(item.get("title"), str):
@@ -386,24 +420,20 @@ def _semantic_scholar_search(query: str, max_results: int) -> list[dict[str, Any
     key = Settings().semantic_scholar_api_key
     api_key = key.get_secret_value() if key else ""
     headers = {"x-api-key": api_key} if api_key else {}
-    try:
-        response = httpx.get(
-            "https://api.semanticscholar.org/graph/v1/paper/search",
-            params={
-                "query": query,
-                "limit": min(max(max_results, 1), 20),
-                "fields": "title,abstract,year,authors,externalIds,url",
-            },
-            headers=headers,
-            timeout=10.0,
-        )
-        response.raise_for_status()
-        payload = response.json()
-    except (httpx.HTTPError, ValueError):
+    if not _S2_BREAKER.allow_request():
         return []
-    entries = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(entries, list):
-        return []
+    entries = _search_entries(
+        _S2_BREAKER,
+        "data",
+        "https://api.semanticscholar.org/graph/v1/paper/search",
+        params={
+            "query": query,
+            "limit": min(max(max_results, 1), 20),
+            "fields": "title,abstract,year,authors,externalIds,url",
+        },
+        headers=headers,
+        timeout=10.0,
+    )
     results = []
     for item in entries:
         if not isinstance(item, dict):
@@ -511,8 +541,6 @@ def _europe_pmc_search(query: str, max_results: int) -> list[dict[str, Any]]:
 
 _ARXIV_LOCK = threading.Lock()
 _LAST_ARXIV_AT = 0.0
-_ARXIV_CIRCUIT_OPEN_UNTIL = 0.0
-_ARXIV_COOLDOWN_SECONDS = 300.0
 
 
 def _huggingface_papers_search(query: str, max_results: int) -> list[dict[str, Any]]:
@@ -583,17 +611,15 @@ def _bound_arxiv_timeout(client: Any, timeout: float = 10.0) -> None:
         session.request = lambda *args, **kwargs: original(*args, **{**kwargs, "timeout": timeout})
 
 
-def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, Any]]:
-    """Search arXiv for papers by title, abstract, authors, or keywords."""
-    query = query.strip()
-    if not query or max_results <= 0:
+def _arxiv_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    global _LAST_ARXIV_AT
+    # Skip the rate-limit queue during cooldown, then recheck after waiting for the lock.
+    if not _ARXIV_BREAKER.allow_request():
         return []
-    global _LAST_ARXIV_AT, _ARXIV_CIRCUIT_OPEN_UNTIL
-    primary = (os.getenv("SCHOLARTREE_SEARCH_PRIMARY") or "arxiv").strip().casefold()
-    if primary == "openalex" and (results := _openalex_search(query, max_results)):
-        return results
     results = []
-    if time.monotonic() >= _ARXIV_CIRCUIT_OPEN_UNTIL:
+    with _ARXIV_LOCK:
+        if _ARXIV_BREAKER.state == "open":
+            return []
         try:
             client = arxiv.Client(
                 page_size=min(max(max_results, 1), 25),
@@ -602,34 +628,50 @@ def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, A
             )
             _bound_arxiv_timeout(client, timeout=6.0)
             search = arxiv.Search(query=query, max_results=max_results)
-            with _ARXIV_LOCK:
-                wait = 1.5 - (time.monotonic() - _LAST_ARXIV_AT)
-                if wait > 0:
-                    time.sleep(wait)
-                try:
-                    for result in client.results(search):
-                        paper_id = _arxiv_id(result.get_short_id())
-                        results.append(
-                            {
-                                "paper_id": paper_id,
-                                "chunk_id": f"{paper_id}::abstract",
-                                "chunk_type": "abstract",
-                                "source": "arxiv",
-                                "title": result.title,
-                                "abstract": result.summary,
-                                "content": f"{result.title}\n\n{result.summary}",
-                                "year": result.published.year,
-                                "published_year": result.published.year,
-                                "authors": [author.name for author in result.authors],
-                                "url": result.entry_id,
-                            }
-                        )
-                finally:
-                    _LAST_ARXIV_AT = time.monotonic()
+            wait = 1.5 - (time.monotonic() - _LAST_ARXIV_AT)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                for result in client.results(search):
+                    paper_id = _arxiv_id(result.get_short_id())
+                    results.append(
+                        {
+                            "paper_id": paper_id,
+                            "chunk_id": f"{paper_id}::abstract",
+                            "chunk_type": "abstract",
+                            "source": "arxiv",
+                            "title": result.title,
+                            "abstract": result.summary,
+                            "content": f"{result.title}\n\n{result.summary}",
+                            "year": result.published.year,
+                            "published_year": result.published.year,
+                            "authors": [author.name for author in result.authors],
+                            "url": result.entry_id,
+                        }
+                    )
+            finally:
+                _LAST_ARXIV_AT = time.monotonic()
         except (arxiv.HTTPError, arxiv.UnexpectedEmptyPageError, OSError) as exc:
             logger.warning("arXiv metadata request ended early (%s)", type(exc).__name__)
             if not results:
-                _ARXIV_CIRCUIT_OPEN_UNTIL = time.monotonic() + _ARXIV_COOLDOWN_SECONDS
+                _ARXIV_BREAKER.record_failure()
+                return []
+        except BaseException:
+            _ARXIV_BREAKER.release_probe()
+            raise
+        _ARXIV_BREAKER.record_success()
+    return results
+
+
+def search_arxiv_metadata(query: str, max_results: int = 10) -> list[dict[str, Any]]:
+    """Search arXiv for papers by title, abstract, authors, or keywords."""
+    query = query.strip()
+    if not query or max_results <= 0:
+        return []
+    primary = (os.getenv("SCHOLARTREE_SEARCH_PRIMARY") or "arxiv").strip().casefold()
+    if primary == "openalex" and (results := _openalex_search(query, max_results)):
+        return results
+    results = _arxiv_search(query, max_results)
     if results:
         return results
     fallbacks = [_huggingface_papers_search, _semantic_scholar_search, _europe_pmc_search]
@@ -657,6 +699,8 @@ def get_citation_graph(paper_id: str, limit: int = 5) -> dict[str, Any]:
     key = Settings().semantic_scholar_api_key
     api_key = key.get_secret_value() if key else ""
     headers = {"x-api-key": api_key} if api_key else {}
+    if not _S2_BREAKER.allow_request():
+        return {**graph, "error": "circuit_open"}
     try:
         response = httpx.get(
             _GRAPH_URL + quote(paper_id, safe=""),
@@ -666,18 +710,26 @@ def get_citation_graph(paper_id: str, limit: int = 5) -> dict[str, Any]:
         )
         response.raise_for_status()
         payload = response.json()
-    except httpx.TimeoutException:
-        return {**graph, "error": "timeout"}
     except httpx.HTTPStatusError as exc:
-        error = "rate_limited" if exc.response.status_code == 429 else "http_error"
-        return {**graph, "error": error, "status_code": exc.response.status_code}
-    except httpx.RequestError:
-        return {**graph, "error": "network_error"}
+        status = exc.response.status_code
+        if status == 404:
+            _S2_BREAKER.record_success()
+        else:
+            _record_http_status(_S2_BREAKER, status)
+        error = "rate_limited" if status == 429 else "http_error"
+        return {**graph, "error": error, "status_code": status}
+    except httpx.HTTPError as exc:
+        _S2_BREAKER.record_failure()
+        error = "timeout" if isinstance(exc, httpx.TimeoutException) else "network_error"
+        return {**graph, "error": error}
     except ValueError:
+        _S2_BREAKER.record_failure()
         return {**graph, "error": "invalid_response"}
 
     if not isinstance(payload, dict):
+        _S2_BREAKER.record_failure()
         return {**graph, "error": "invalid_response"}
+    _S2_BREAKER.record_success()
     graph.update(
         title=payload.get("title") or "",
         year=payload.get("year"),

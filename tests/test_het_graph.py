@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from openai import AsyncOpenAI, BadRequestError
+from openai import APIConnectionError, AsyncOpenAI, BadRequestError
 
 from scholartree.agent.bottom_up_aggregator import aggregate_tree
 from scholartree.agent.graph import build_scholartree_graph, run_scholartree
@@ -42,6 +42,7 @@ from scholartree.agent.traceable_writer import (
 from scholartree.config import Settings
 from scholartree.mcp_server.client import MCPToolBus
 from scholartree.models.het import EvidenceItem, HETTree
+from scholartree.resilience import CircuitOpenError
 
 TOPIC = "Compare LLM coding agents on SWE-bench Verified and token cost"
 HIT = {"paper_id": "paper", "chunk_id": "chunk", "title": "Title", "content": "A real quote."}
@@ -1388,6 +1389,50 @@ async def test_targeted_revision_preserves_previously_renumbered_citation_indice
         revision_feedback=["Improve structure."], previous_markdown=report.markdown,
     )
     assert revised.markdown == report.markdown and revised.citations == report.citations
+
+
+@pytest.mark.asyncio
+async def test_provider_breaker_counts_exhausted_retries_and_releases_neutral_probes(monkeypatch):
+    now = 0.0
+    request = httpx.Request("POST", "https://example.test")
+    upstream = httpx.Response(400, request=request)
+    bad = BadRequestError("invalid prompt", response=upstream, body=None)
+    create = AsyncMock(side_effect=bad)
+    fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr("scholartree.agent.llm_client.AsyncOpenAI", lambda **kwargs: fake)
+    client = OpenAICompatibleClient(api_key="test", model="test")
+    monkeypatch.setattr(client._breaker, "_clock", lambda: now)
+    monkeypatch.setattr(client._breaker, "_rand", lambda: 0)
+    monkeypatch.setattr(client._create_completion.retry, "wait", lambda _: 0)
+    messages = [{"role": "user", "content": "Hello"}]
+    for _ in range(3):
+        with pytest.raises(BadRequestError):
+            await client.acomplete(messages)
+    assert client._breaker.state == "closed"
+
+    create.reset_mock()
+    create.side_effect = APIConnectionError(request=request)
+    for complete in (client.acomplete, client.astream_complete, client.acomplete):
+        with pytest.raises(APIConnectionError):
+            await complete(messages)
+    assert client._breaker.state == "open"
+    for complete in (client.acomplete, client.astream_complete):
+        with pytest.raises(CircuitOpenError):
+            await complete(messages)
+    assert create.await_count == 12
+
+    now += 15
+    create.side_effect = bad
+    with pytest.raises(BadRequestError):
+        await client.astream_complete(messages)
+    create.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await client.acomplete(messages)
+    assert client._breaker.state == "half_open"
+    create.side_effect = None
+    create.return_value = SimpleNamespace(choices=[], model="test", usage=None)
+    await client.acomplete(messages)
+    assert client._breaker.state == "closed"
 
 
 @pytest.mark.asyncio

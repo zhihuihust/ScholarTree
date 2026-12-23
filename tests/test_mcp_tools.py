@@ -18,6 +18,7 @@ from scholartree.mcp_server.client import MCPToolBus
 from scholartree.rag.chunker import DocumentChunk
 from scholartree.rag.hybrid_retriever import HybridRetriever
 from scholartree.rag.lru_cache import LRUPaperCache
+from scholartree.resilience import CircuitBreaker
 
 TOOLS = {
     "search_arxiv_metadata",
@@ -48,11 +49,88 @@ def offline_settings(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(scholar_server, "_FULLTEXT_MISS_UNTIL", {})
-    monkeypatch.setattr(scholar_server, "_ARXIV_CIRCUIT_OPEN_UNTIL", 0.0)
+    scholar_server.reset_circuit_breakers()
     monkeypatch.setattr(scholar_server, "_LAST_ARXIV_AT", 0.0)
     scholar_server._get_retriever.cache_clear()
     yield
     scholar_server._get_retriever.cache_clear()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"failure_threshold": 0}, {"base_cooldown": 0}, {"max_cooldown": 29},
+        {"jitter_ratio": -0.01}, {"jitter_ratio": 1.01},
+    ],
+)
+def test_circuit_breaker_rejects_invalid_settings(kwargs):
+    with pytest.raises(ValueError):
+        CircuitBreaker("test", **kwargs)
+
+
+def test_circuit_breaker_backoff_single_probe_and_recovery():
+    now = 0.0
+    breaker = CircuitBreaker("test", clock=lambda: now, rand=lambda: 0.5, max_cooldown=120)
+    assert breaker.state == "closed" and breaker.allow_request()
+    assert breaker.record_failure() == 0 and breaker.allow_request()
+    for delay in (30, 60, 120, 120):
+        cooldown = breaker.record_failure()
+        assert cooldown == pytest.approx(delay * 1.05)
+        assert breaker.state == "open" and not breaker.allow_request()
+        now += cooldown
+        assert breaker.state == "half_open"
+        assert breaker.allow_request() and not breaker.allow_request()
+        breaker.release_probe()
+        assert breaker.allow_request() and not breaker.allow_request()
+    breaker.record_success()
+    assert breaker.state == "closed" and breaker.allow_request()
+    assert breaker.record_failure() == 0
+    assert breaker.record_failure() == pytest.approx(31.5)
+    breaker.reset()
+    assert breaker.state == "closed" and breaker.allow_request()
+
+
+def test_metadata_outages_skip_open_providers_and_probe_after_cooldown(monkeypatch):
+    now = 0.0
+    breaker = CircuitBreaker("openalex", clock=lambda: now, jitter_ratio=0)
+    monkeypatch.setattr(scholar_server, "_OPENALEX_BREAKER", breaker)
+    monkeypatch.setenv("SCHOLARTREE_SEARCH_PRIMARY", "openalex")
+    get = Mock(side_effect=[
+        httpx.Response(503), httpx.Response(429), httpx.Response(200, json={"results": []})
+    ])
+    monkeypatch.setattr(httpx, "get", get)
+    arxiv_client = Mock()
+    arxiv_client.results.side_effect = OSError("offline")
+    monkeypatch.setattr(arxiv, "Client", Mock(return_value=arxiv_client))
+    hf = Mock(return_value=[{"paper_id": "fallback"}])
+    monkeypatch.setattr(scholar_server, "_huggingface_papers_search", hf)
+    for _ in range(3):
+        assert scholar_server.search_arxiv_metadata("waves") == hf.return_value
+    assert get.call_count == 2 and breaker.state == "open"
+    arxiv_client.results.assert_called_once()
+    assert scholar_server._ARXIV_BREAKER.state == "open"
+    now += 30
+    assert scholar_server.search_arxiv_metadata("waves") == hf.return_value
+    assert get.call_count == 3 and breaker.state == "closed"
+
+
+def test_semantic_scholar_shares_breaker_and_recovers_on_missing_paper(monkeypatch):
+    now = 0.0
+    breaker = CircuitBreaker("semantic_scholar", clock=lambda: now, jitter_ratio=0)
+    monkeypatch.setattr(scholar_server, "_S2_BREAKER", breaker)
+    request = httpx.Request("GET", "https://example.test")
+    get = Mock(side_effect=[
+        httpx.Response(429), httpx.ReadTimeout("offline"), httpx.Response(404, request=request)
+    ])
+    monkeypatch.setattr(httpx, "get", get)
+    assert scholar_server._semantic_scholar_search("waves", 1) == []
+    assert scholar_server.get_citation_graph("2407.01489")["error"] == "timeout"
+    assert scholar_server._semantic_scholar_search("waves", 1) == []
+    assert scholar_server.get_citation_graph("2407.01489")["error"] == "circuit_open"
+    assert get.call_count == 2
+    now += 30
+    assert scholar_server.get_citation_graph("2407.01489")["status_code"] == 404
+    assert breaker.state == "closed"
 
 
 def test_search_arxiv_metadata_formats_results_and_handles_partial_failure(monkeypatch):

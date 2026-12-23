@@ -1,5 +1,5 @@
-import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261223c";
-import { renderTree, svgElement } from "./tree_viz.js?v=20261223c";
+import { benchmarkColumn, metricLabel, t } from "./i18n.js?v=20261224a";
+import { renderTree, svgElement } from "./tree_viz.js?v=20261224a";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -179,9 +179,9 @@ function setLanguage(language) {
   localize();
 }
 
-async function api(path, { method = "GET", data, signal, stream = false } = {}) {
+async function api(path, { method = "GET", data, signal, stream = false, headers: extraHeaders = {} } = {}) {
   let response;
-  const headers = { Accept: stream ? "application/x-ndjson" : "application/json" };
+  const headers = { Accept: stream ? "application/x-ndjson" : "application/json", ...extraHeaders };
   if (data != null) headers["Content-Type"] = "application/json";
   try {
     response = await fetch(path, { method, headers, body: data == null ? undefined : JSON.stringify(data), signal });
@@ -747,7 +747,10 @@ async function research(event, showcase = null) {
   showWorkspace(run);
   let result;
   try {
+    const idempotencyKey = globalThis.crypto?.randomUUID?.()
+      ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const response = await api("/api/research", {
+      headers: { "Idempotency-Key": idempotencyKey },
       method: "POST", data, signal: run.controller.signal, stream: true,
     });
     await readProgress(response, (event) => {

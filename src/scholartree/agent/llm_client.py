@@ -4,15 +4,16 @@ import asyncio
 import inspect
 import json
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Literal, Protocol
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, BadRequestError
 from pydantic import BaseModel
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential_jitter
 
 from scholartree.config import Settings
+from scholartree.resilience import CircuitBreaker, CircuitOpenError
 
 Messages = list[dict[str, str]]
 JSON_OBJECT = {"type": "json_object"}
@@ -103,6 +104,25 @@ class OpenAICompatibleClient:
         self._omit_temperature = False
         self._omit_response_format = False
         self._omit_stream_options = False
+        self._breaker = CircuitBreaker(
+            "llm", failure_threshold=3, base_cooldown=15.0, max_cooldown=120.0
+        )
+
+    @contextmanager
+    def _guard_completion(self) -> Iterator[None]:
+        # Count one outcome across SDK retries and same-endpoint compatibility fallbacks.
+        if not self._breaker.allow_request():
+            raise CircuitOpenError("LLM endpoint circuit breaker is open; failing fast.")
+        try:
+            yield
+        except BaseException as exc:
+            if _is_transient(exc):
+                self._breaker.record_failure()
+            else:
+                self._breaker.release_probe()
+            raise
+        else:
+            self._breaker.record_success()
 
     def _should_send_thinking(self) -> bool:
         return (
@@ -114,7 +134,7 @@ class OpenAICompatibleClient:
     @retry(
         retry=retry_if_exception(_is_transient),
         stop=stop_after_attempt(4),
-        wait=wait_exponential(multiplier=0.5, max=4),
+        wait=wait_exponential_jitter(multiplier=0.5, max=4.0, jitter=0.5),
         reraise=True,
     )
     async def _create_completion(
@@ -174,6 +194,12 @@ class OpenAICompatibleClient:
         temperature: float = 0.0,
         response_format: dict[str, Any] | None = None,
     ) -> LLMResponse:
+        with self._guard_completion():
+            return await self._complete(messages, temperature, response_format)
+
+    async def _complete(
+        self, messages: Messages, temperature: float, response_format: dict[str, Any] | None
+    ) -> LLMResponse:
         response = await self._create_completion(
             messages, temperature=temperature, response_format=response_format
         )
@@ -187,6 +213,16 @@ class OpenAICompatibleClient:
         temperature: float = 0.0,
         response_format: dict[str, Any] | None = None,
         on_delta: Callable[[str], None] | None = None,
+    ) -> LLMResponse:
+        with self._guard_completion():
+            return await self._stream_complete(messages, temperature, response_format, on_delta)
+
+    async def _stream_complete(
+        self,
+        messages: Messages,
+        temperature: float,
+        response_format: dict[str, Any] | None,
+        on_delta: Callable[[str], None] | None,
     ) -> LLMResponse:
         try:
             stream = await self._create_completion(
@@ -215,9 +251,7 @@ class OpenAICompatibleClient:
             if received_chunk:
                 return _with_usage(messages, "".join(parts), model, usage)
 
-        response = await self.acomplete(
-            messages, temperature=temperature, response_format=response_format
-        )
+        response = await self._complete(messages, temperature, response_format)
         if on_delta is not None and response.content:
             on_delta(response.content)
         return response

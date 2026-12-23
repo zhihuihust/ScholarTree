@@ -9,8 +9,8 @@ import os
 import re
 import secrets
 import sysconfig
-from collections.abc import AsyncIterator, Callable
-from contextlib import AsyncExitStack, suppress
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AsyncExitStack, aclosing, suppress
 from functools import cache, partial
 from pathlib import Path
 from time import monotonic
@@ -163,6 +163,30 @@ class ResearchRequest(BaseModel):
     mcp_mode: MCPMode = "in_process"
     max_depth: int = Field(default=4, ge=1, le=4)
     profile_id: Trimmed | None = None
+
+
+class _ResearchStream(StreamingResponse):
+    """Release the reservation even if disconnected before the first iteration."""
+
+    def __init__(self, body: AsyncGenerator[str, None], release: Callable[[], Awaitable[None]]):
+        super().__init__(body, media_type=_STREAM, headers={"X-Accel-Buffering": "no"})
+        self._body = body
+        self._release = release
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            async with aclosing(self._body):
+                await super().__call__(scope, receive, send)
+        finally:
+            await self._release()
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -381,6 +405,13 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     storage = Storage(
         db_path or Path(os.getenv("SCHOLARTREE_WEB_DB", str(_DATA / "web_app.sqlite")))
     )
+    max_per_owner = _env_int("SCHOLARTREE_MAX_CONCURRENT_PER_OWNER", 2)
+    max_total = _env_int("SCHOLARTREE_MAX_CONCURRENT_TOTAL", 4)
+    guard_lock = asyncio.Lock()
+    active_total = 0
+    active_by_owner: dict[str, int] = {}
+    idempotency: dict[tuple[str, str], dict[str, Any]] = {}
+
     home_html = _build_home_html()
     app = FastAPI(title="ScholarTree", docs_url=None, redoc_url=None)
     hosts = os.getenv("SCHOLARTREE_WEB_HOSTS", "localhost,127.0.0.1,testserver")
@@ -649,6 +680,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     @app.post("/api/research")
     async def research(data: ResearchRequest, request: Request, owner: str = Depends(owner_key)):
+        nonlocal active_total
         config = None
         if not data.mock:
             if data.profile_id:
@@ -660,25 +692,97 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             if not config.api_key:
                 return _error(400, "API_KEY_REQUIRED", "Configure an API key to run live research.")
 
+        streaming = _STREAM in request.headers.get("accept", "")
+        raw_key = (request.headers.get("idempotency-key") or "").strip()[:128]
+        idem_key = (owner, raw_key) if raw_key else None
+        async with guard_lock:
+            now = monotonic()
+            for key, entry in list(idempotency.items()):
+                if entry["status"] == "completed" and now - entry["completed_at"] > 600.0:
+                    del idempotency[key]
+
+            if idem_key and (entry := idempotency.get(idem_key)):
+                if entry["status"] == "in_flight":
+                    return _error(
+                        409, "DUPLICATE_REQUEST", "This research request is already running."
+                    )
+                cached = entry["payload"]
+                if streaming:
+                    line = json.dumps({"result": cached}, ensure_ascii=False) + "\n"
+                    return StreamingResponse(iter([line]), media_type=_STREAM)
+                return cached
+
+            # Even with unusually high quotas, never evict an in-flight key.
+            cache_full = idem_key and len(idempotency) >= 256
+            oldest = None
+            if cache_full:
+                oldest = min(
+                    (key for key, item in idempotency.items() if item["status"] == "completed"),
+                    key=lambda key: idempotency[key]["completed_at"],
+                    default=None,
+                )
+            if (
+                active_by_owner.get(owner, 0) >= max_per_owner
+                or active_total >= max_total
+                or (cache_full and oldest is None)
+            ):
+                return _error(
+                    429,
+                    "CONCURRENCY_LIMIT",
+                    "Too many research tasks are running right now. Please try again shortly.",
+                )
+
+            if idem_key:
+                if oldest is not None:
+                    del idempotency[oldest]
+                idempotency[idem_key] = {"status": "in_flight", "started_at": now}
+            active_total += 1
+            active_by_owner[owner] = active_by_owner.get(owner, 0) + 1
+
+        released = False
+        saved: dict[str, Any] | None = None
+
+        async def release() -> None:
+            nonlocal active_total, released
+            async with guard_lock:
+                if released:
+                    return
+                released = True
+                active_total -= 1
+                active_by_owner[owner] -= 1
+                if not active_by_owner[owner]:
+                    del active_by_owner[owner]
+                if idem_key:
+                    if saved is not None:
+                        idempotency[idem_key] = {
+                            "status": "completed", "completed_at": monotonic(), "payload": saved
+                        }
+                    elif idempotency.get(idem_key, {}).get("status") == "in_flight":
+                        del idempotency[idem_key]
+
         async def execute(
             on_stage: Callable[[str], None] | None = None,
             on_event: EventCallback | None = None,
             on_survey: EventCallback | None = None,
         ):
+            nonlocal saved
             payload = await _run_research(data, config, on_stage, on_event, on_survey)
             await asyncio.to_thread(storage.save_run, owner, payload)
+            saved = payload
             return payload
 
         message = "Research could not complete. Check the provider and try again."
-        if _STREAM not in request.headers.get("accept", ""):
+        if not streaming:
             try:
                 return await execute()
             except Exception as error:
                 _LOG.error("Research failed (%s): %s", type(error).__name__, str(error)[:300])
                 return _error(502, "RESEARCH_FAILED", message)
+            finally:
+                await release()
 
-        async def events() -> AsyncIterator[str]:
-            queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        async def events() -> AsyncGenerator[str, None]:
+            queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
             async def run() -> None:
                 try:
@@ -691,20 +795,22 @@ def create_app(db_path: Path | None = None) -> FastAPI:
                 except Exception as error:
                     _LOG.error("Research failed (%s): %s", type(error).__name__, str(error)[:300])
                     queue.put_nowait({"error_code": "RESEARCH_FAILED", "message": message})
+                finally:
+                    queue.put_nowait(None)
 
             task = asyncio.create_task(run())
             try:
-                while True:
-                    event = await queue.get()
+                while (event := await queue.get()) is not None:
                     yield json.dumps(event, ensure_ascii=False) + "\n"
-                    if "result" in event or "error_code" in event:
-                        break
             finally:
                 task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+                try:
+                    with suppress(asyncio.CancelledError):
+                        await task
+                finally:
+                    await release()
 
-        return StreamingResponse(events(), media_type=_STREAM, headers={"X-Accel-Buffering": "no"})
+        return _ResearchStream(events(), release)
 
     @app.get("/api/runs")
     def runs(owner: str = Depends(owner_key)):
