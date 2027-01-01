@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from functools import cache, wraps
 from pathlib import Path
@@ -766,7 +767,11 @@ def _cache_search_enabled() -> bool:
 
 
 def _search_configured_local_index(
-    query: str, top_k: int = 5, *, index_dir: Path | None = None
+    query: str,
+    top_k: int = 5,
+    *,
+    index_dir: Path | None = None,
+    max_chunks_per_paper: int | None = 2,
 ) -> list[dict[str, Any]]:
     if not query.strip() or top_k <= 0:
         return []
@@ -778,7 +783,14 @@ def _search_configured_local_index(
         )
         adaptive = retriever.chunk_count >= _MIN_CHUNKS_FOR_RELEVANCE_CUTOFF
         min_score = retriever.default_min_score() if adaptive else None
-    hits = search_local_index(retriever, query, top_k, min_score=min_score, adaptive=adaptive)
+    hits = search_local_index(
+        retriever,
+        query,
+        top_k,
+        min_score=min_score,
+        adaptive=adaptive,
+        max_chunks_per_paper=max_chunks_per_paper,
+    )
     if _cache_search_enabled():
         cache = LRUPaperCache.from_env()
         if cache.cache_dir.is_dir():
@@ -790,6 +802,14 @@ def _search_configured_local_index(
             merged = {hit["chunk_id"]: hit for hit in cache_hits}
             merged.update({hit["chunk_id"]: hit for hit in hits})
             hits = sorted(merged.values(), key=lambda hit: (-hit["rerank_score"], hit["chunk_id"]))
+            if max_chunks_per_paper is not None:
+                counts: Counter[str] = Counter()
+                capped = []
+                for hit in hits:
+                    counts[hit["paper_id"]] += 1
+                    if counts[hit["paper_id"]] <= max_chunks_per_paper:
+                        capped.append(hit)
+                hits = capped
     return hits[:top_k]
 
 
@@ -800,11 +820,17 @@ def search_local_index(
     *,
     min_score: float | None = None,
     adaptive: bool = False,
+    max_chunks_per_paper: int | None = 2,
 ) -> list[dict[str, Any]]:
     if not query.strip() or top_k <= 0:
         return []
     hits = retriever.search(
-        query, top_k=top_k, candidate_k=max(20, top_k), min_score=min_score, adaptive=adaptive
+        query,
+        top_k=top_k,
+        candidate_k=max(20, top_k),
+        min_score=min_score,
+        adaptive=adaptive,
+        max_chunks_per_paper=max_chunks_per_paper,
     )
     return [hit.model_dump() for hit in hits]
 

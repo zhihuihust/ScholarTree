@@ -37,7 +37,7 @@
   - Achieves **100.0% Valid Citation Rate** across all 20 unseen EN/ZH evaluation topics (vs. 95.0% for Flat Baseline).
 - **Adaptive Top-K Hybrid RAG, Self-Growing LRU Hot-Paper Pool & Resilient FastMCP Bus (`src/scholartree/rag/`, `src/scholartree/mcp_server/`)**:
   - Decouples 5 academic tools (`search_arxiv_metadata`, `fetch_arxiv_fulltext`, `hybrid_search_fulltext`, `get_citation_graph`, `reconcile_benchmark_tables`) over FastMCP (`in_process` & `stdio` modes).
-  - **Score-Based Adaptive Top-K (`adaptive_cutoff`)**: Dynamically trims low-relevance score-cliff tails on production indexes (`≥ 100` chunks) instead of returning fixed noisy chunks, paired with a zero-overlap fallback in `fetch_arxiv_fulltext` that prioritizes tables + opening/closing sections.
+  - **Score-Based Adaptive Top-K (`adaptive_cutoff`), Per-Paper Cap (`cap_chunks_per_paper`), & Lightweight MMR (`mmr_rerank`)**: Dynamically trims low-relevance score-cliff tails on production indexes (`≥ 100` chunks), caps each paper to `max_chunks_per_paper=2` across both static and LRU hot-cache hits (eliminating **43.67% → 0.00%** single-paper Top-5 monopoly in our 300-query zero-title-leakage QASPER offline ablation `scripts/eval_rag_offline.py`, raising unique papers@5 from `3.35 → 4.05` and up to `4.27` / `70.33%` Paper Recall@5 with MMR), and falls back to tables + opening/closing sections on zero lexical overlap in `fetch_arxiv_fulltext`.
   - **Two-Tier Self-Growing Knowledge Base (`LRUPaperCache`)**: Keeps the static QASPER benchmark index frozen/read-only (preventing OOM on 1.6 GiB CPU servers and benchmark contamination), while newly fetched arXiv full texts automatically populate a process-safe (`FileLock` + atomic `.lru_index.json`) LRU hot-paper cache pool (bounded at `300 papers / 200 MB`) that is searched alongside the static index on subsequent queries.
   - Full GPU research tier indexes **1,585 QASPER papers (57,412 chunks)** with `BM25Okapi` + `Chroma (BAAI/bge-m3)` + `RRF (k=60)` + `BAAI/bge-reranker-v2-m3`; CPU public demo tier switches via env config to a **300-paper (11,099-chunk)** `BM25 + TF-IDF` index (~8 ms warm query, ~640 MiB RSS), backed by a shared thread-safe **3-state `CircuitBreaker`** (`src/scholartree/resilience.py`: `CLOSED → OPEN → HALF_OPEN` with exponential backoff + jitter + single-probe recovery across OpenAlex, arXiv, Semantic Scholar, and LLM endpoints), wall-clock streaming download deadlines (`12s` HTML / `22s` PDF), HTML5 table parsing, and 5-tier academic search fallbacks.
 - **Zero-Truncation Qwen3-8B Post-Training (`SFT v2 + Standard DPO`, with `SimPO / ORPO` 3-Way Ablation)**:
@@ -46,7 +46,7 @@
 - **Hardened Zero-Build Bilingual Streaming Workbench (`src/scholartree/web/`)**:
   - FastAPI + NDJSON/SSE real-time UI supporting **中文 / EN** switching, live animated SVG evidence tree with Bezier flying-line discovery animations, recorded **Research Example dynamic replay**, clickable `[k]` inline citation provenance inspection, cross-paper reconciled benchmark tables, and 12 OpenAI-compatible provider profiles persisted in SQLite.
   - Production-hardened for public multi-tenant access: per-browser 256-bit `HttpOnly` anonymous guest cookie (`scholartree_guest`, SHA-256 hashed tenant key `guest:<hex>`, malformed-cookie rejection), **`Idempotency-Key` request deduplication** (`409` in-flight / cached JSON & NDJSON replay without blocking concurrent different topics) decoupled from **per-owner / global concurrency quotas** (`429`, leak-free `_ResearchStream` slot release), strict CSP (`default-src 'self'`) with pure-CSS zero-FOUT reveal, and 1-year `immutable` caching for versioned static assets.
-  - Verified by **202 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
+  - Verified by **207 offline deterministic unit tests** (`pytest -q`, `ruff check` clean).
 
 ---
 
@@ -158,7 +158,7 @@ Reproducible LLaMA-Factory YAML configs: [docs/assets/dpo_final_a800.yaml](docs/
 
 Requires **Python 3.11+**.
 
-### 1. Install & Run Offline Unit Tests (202 Tests)
+### 1. Install & Run Offline Unit Tests (207 Tests)
 
 ```bash
 python3 -m venv .venv
@@ -209,8 +209,9 @@ Copy `.env.example` to `.env` and set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `
 .venv/bin/python scripts/prepare_sft_dpo.py --trajectories data/trajectories/het_trajectories.jsonl --output-dir outputs/ft_data
 .venv/bin/python scripts/build_dpo_v2.py --trajectories data/trajectories/het_trajectories.jsonl --output-dir outputs/dpo_v2
 
-# Run Flat vs. HET evaluation & double-blind LLM-as-a-Judge quality benchmark
+# Run Flat vs. HET evaluation, offline QASPER RAG ablation & double-blind LLM-as-a-Judge benchmark
 .venv/bin/python scripts/run_eval.py --topics-file data/eval_topics.json --output-dir outputs/eval
+.venv/bin/python scripts/eval_rag_offline.py --index-dir data/index --query-mode both --limit 300
 .venv/bin/python scripts/run_blind_judge.py --model deepseek-chat --concurrency 8 --resume
 ```
 
@@ -235,9 +236,9 @@ ScholarTree/
 │   ├── baseline/flat_agent.py        # Flat ReAct baseline sharing identical tools & writer for fair ablation
 │   └── web/                          # FastAPI + SSE backend, Idempotency-Key/quotas, HttpOnly guest isolation & SVG UI
 ├── scripts/                          # CLI entrypoints: run_web, run_research, build_qasper_index, collect_trajectories,
-│                                     # prepare_sft_dpo, build_dpo_v2, run_eval, run_blind_judge
+│                                     # prepare_sft_dpo, build_dpo_v2, run_eval, eval_rag_offline, run_blind_judge
 ├── configs/                          # LLaMA-Factory SFT & DPO/ORPO training configs
 ├── data/                             # Separated train_topics.json (50), eval_topics.json (20) & recorded showcase_runs.json
 ├── docs/                             # AutoDL pipeline guide & public benchmark assets (curves + blind judge report)
-└── tests/                            # 202 offline deterministic unit tests (with isolated cache fixture)
+└── tests/                            # 207 offline deterministic unit tests (with isolated cache fixture)
 ```

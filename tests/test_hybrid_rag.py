@@ -17,10 +17,14 @@ from scholartree.rag.hybrid_retriever import (
     HashingTFIDFEmbedder,
     HybridRetriever,
     LexicalReranker,
+    SearchResult,
     adaptive_cutoff,
+    cap_chunks_per_paper,
+    mmr_rerank,
 )
 from scripts import build_qasper_index
 from scripts.build_qasper_index import load_qasper, qasper_paper
+from scripts.eval_rag_offline import compute_retrieval_metrics, load_examples
 
 
 def chunk(chunk_id, content, **overrides):
@@ -119,6 +123,82 @@ def test_real_sparse_and_dense_ranks_fuse_then_rerank(tmp_path):
     assert [hit.chunk_id for hit in hits] == ["c", "b"]
     assert (hits[1].bm25_rank, hits[1].dense_rank) == (None, 1)
     assert hits[1].rrf_score == pytest.approx(1 / 11)
+
+
+    reranker.score.reset_mock()
+    expected_ids = {"bm25": ["a", "b"], "dense": ["b", "c"], "hybrid": ["b", "a"]}
+    for mode, expected in expected_ids.items():
+        hits = engine.search("needle", candidate_k=2, mode=mode, use_reranker=False)
+        assert [hit.chunk_id for hit in hits] == expected
+        assert all(hit.rerank_score == hit.rrf_score for hit in hits)
+        if mode == "bm25":
+            assert all(hit.dense_rank is None for hit in hits)
+        if mode == "dense":
+            assert all(hit.bm25_rank is None for hit in hits)
+    reranker.score.assert_not_called()
+
+
+def test_cap_chunks_per_paper():
+    ranked = [
+        (chunk(str(i), "content", paper_id=paper), 5.0 - i)
+        for i, paper in enumerate("aabac")
+    ]
+    assert cap_chunks_per_paper(ranked, max_chunks_per_paper=2) == ranked[:3] + ranked[4:]
+    assert cap_chunks_per_paper(ranked, max_chunks_per_paper=1) == ranked[::2]
+    with pytest.raises(ValueError, match="max_chunks_per_paper must be positive"):
+        cap_chunks_per_paper([], max_chunks_per_paper=0)
+
+
+def test_mmr_diversifies_without_changing_scores_and_breaks_ties_by_rank():
+    ranked = [
+        (chunk("first", "alpha beta"), 1.0),
+        (chunk("copy", "alpha beta"), 0.99),
+        (chunk("z", "gamma delta"), 0.9),
+        (chunk("a", "epsilon zeta"), 0.9),
+        (chunk("last", "omega"), 0.1),
+    ]
+    assert mmr_rerank(ranked, top_k=2) == [ranked[0], ranked[2]]
+    assert mmr_rerank(ranked, top_k=2, lambda_mult=1) == ranked[:2]
+    ties = [(item, 0.0) for item, _ in ranked]
+    assert mmr_rerank(ties, top_k=3) == [ties[0], ties[2], ties[3]]
+    assert mmr_rerank(ranked, top_k=0) == []
+    assert mmr_rerank(ranked, top_k=1) == ranked[:1]
+    assert mmr_rerank([], top_k=2) == []
+    with pytest.raises(ValueError):
+        mmr_rerank([], top_k=-1)
+    for value in (-0.01, 1.01):
+        with pytest.raises(ValueError):
+            mmr_rerank([], top_k=0, lambda_mult=value)
+
+
+def test_search_caps_before_adaptive_cutoff_and_mmr(tmp_path):
+    scores = {"a": 1.0, "b": 0.98, "c": 0.95, "d": 0.9, "e": 0.1}
+    reranker = Mock()
+    reranker.score.side_effect = lambda _, chunks: [scores[item.chunk_id] for item in chunks]
+    engine = HybridRetriever(tmp_path, reranker=reranker)
+    engine.index_chunks(
+        [
+            chunk("a", "matching content"),
+            chunk("b", "matching content"),
+            chunk("c", "matching content", paper_id="other"),
+            chunk("d", "alternate topic", paper_id="third"),
+            chunk("e", "rare", paper_id="fourth", title="", section=""),
+        ]
+    )
+    capped = engine.search("matching", top_k=4, max_chunks_per_paper=1, adaptive=True)
+    assert [hit.chunk_id for hit in capped] == ["a", "c", "d"]
+    hits = engine.search("matching", top_k=2, max_chunks_per_paper=1, adaptive=True, mmr_lambda=0)
+    assert [hit.chunk_id for hit in hits] == ["a", "d"]
+    assert hits[1].rerank_score == 0.9
+    assert len(engine.search("matching", max_chunks_per_paper=2, min_score=0.95)) == 3
+    for options in (
+        {"mode": "bad"},
+        {"max_chunks_per_paper": 0},
+        {"mmr_lambda": -0.1},
+        {"mmr_lambda": 1.1},
+    ):
+        with pytest.raises(ValueError):
+            engine.search("", **options)
 
 
 def test_lexical_search_filters_low_overlap_with_explicit_cutoff(tmp_path):
@@ -296,6 +376,57 @@ def test_missing_optional_ml_dependencies_fail_only_at_inference(monkeypatch):
         embedder.embed(["query"])
     with pytest.raises(RuntimeError, match=r"scholartree\[ml\]"):
         reranker.score("query", [chunk("x", "document")])
+
+
+def test_retrieval_metrics_count_first_hits_and_misses():
+    def hit(i, paper):
+        return SearchResult(
+            **chunk(str(i), "text", paper_id=paper).model_dump(), rrf_score=0.1, rerank_score=1.0
+        )
+
+    first = [hit(i, paper) for i, paper in enumerate("abbbc", 1)]
+    second = [hit(i, str(i)) for i in range(1, 21)]
+    metrics = compute_retrieval_metrics(
+        [first, second, []], ["b", "6", "none"], [{"3", "4"}, {"20"}, set()], [1, 2, 3]
+    )
+    assert metrics["paper_recall_at_5"] == metrics["evidence_recall_at_5"] == 1 / 3
+    assert metrics["paper_recall_at_20"] == metrics["evidence_recall_at_20"] == 2 / 3
+    assert metrics["paper_mrr_at_10"] == pytest.approx((1 / 2 + 1 / 6) / 3)
+    assert metrics["evidence_mrr_at_10"] == pytest.approx(1 / 9)
+    assert metrics["avg_unique_papers_at_5"] == 8 / 3
+    assert metrics["monopoly_at_5_rate"] == 1 / 3
+    assert metrics["p50_latency_ms"] == 2
+    assert metrics["p95_latency_ms"] == pytest.approx(2.9)
+
+
+def test_offline_qasper_evidence_alignment(tmp_path):
+    chunks = [
+        chunk("a", "Alpha BETA\n   gamma"),
+        chunk("b", "four five six seven"),
+        chunk("c", "FLOAT SELECTED: Table"),
+        chunk("d", "Alpha beta gamma", paper_id="unrelated"),
+    ]
+    (tmp_path / "bm25_corpus.json").write_text(json.dumps([item.model_dump() for item in chunks]))
+    qa = {
+        "question": "Which results?",
+        "question_id": "q2",
+        "search_query": "testing",
+        "answers": [
+            {"answer": {"evidence": ["alpha beta gamma", "FLOAT SELECTED: Table"]}},
+            {"answer": {"evidence": ["four five six missing extra"]}},
+        ],
+    }
+    ignored = {**qa, "question_id": "q3", "answers": [{"answer": {"evidence": ["four extra"]}}]}
+    payload = json.dumps({"paper": {"qas": [qa, ignored]}}).encode()
+    archive = tmp_path / "fixture.tgz"
+    with tarfile.open(archive, "w:gz") as stream:
+        member = tarfile.TarInfo("nested/dev.json")
+        member.size = len(payload)
+        stream.addfile(member, io.BytesIO(payload))
+    (example,) = load_examples(tmp_path, archive)
+    assert example.gold_chunks == {"a", "b"}
+    assert example.query("anchored") == "testing: Which results?"
+    assert example.query("question") == "Which results?"
 
 
 def test_qasper_archive_loader_and_caption_mapping(monkeypatch):

@@ -10,7 +10,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
-from typing import Protocol
+from typing import Literal, Protocol
 
 import chromadb
 from filelock import FileLock
@@ -178,6 +178,68 @@ class SearchResult(DocumentChunk):
     dense_rank: int | None = None
     rrf_score: float
     rerank_score: float
+
+
+def cap_chunks_per_paper(
+    ranked: list[tuple[DocumentChunk, float]], *, max_chunks_per_paper: int
+) -> list[tuple[DocumentChunk, float]]:
+    """Keep each paper's first hits in their original ranking order."""
+    if max_chunks_per_paper < 1:
+        raise ValueError("max_chunks_per_paper must be positive")
+    counts: Counter[str] = Counter()
+    kept = []
+    for item in ranked:
+        paper_id = item[0].paper_id
+        if counts[paper_id] < max_chunks_per_paper:
+            kept.append(item)
+            counts[paper_id] += 1
+    return kept
+
+
+def _tf_vector(chunk: DocumentChunk) -> dict[str, float]:
+    counts = Counter(_tokens(_retrieval_text(chunk)))
+    norm = math.sqrt(sum(count * count for count in counts.values()))
+    return {term: count / norm for term, count in counts.items()}
+
+
+def mmr_rerank(
+    ranked: list[tuple[DocumentChunk, float]], *, top_k: int, lambda_mult: float = 0.7
+) -> list[tuple[DocumentChunk, float]]:
+    """Greedily balance relevance and TF cosine diversity, retaining original scores."""
+    if top_k < 0:
+        raise ValueError("top_k must be non-negative")
+    if not 0.0 <= lambda_mult <= 1.0:
+        raise ValueError("lambda_mult must be in [0, 1]")
+    if len(ranked) <= 1 or top_k <= 1:
+        return ranked[:top_k]
+
+    scores = [score for _, score in ranked]
+    low, high = min(scores), max(scores)
+    relevance = (
+        [(score - low) / (high - low) for score in scores]
+        if high > low
+        else [1.0] * len(scores)
+    )
+    vectors = [_tf_vector(chunk) for chunk, _ in ranked]
+    max_similarity = [0.0] * len(ranked)
+    remaining = list(range(1, len(ranked)))
+    selected = [0]
+    while remaining and len(selected) < top_k:
+        # Only the newest selection can increase a candidate's redundancy penalty.
+        latest = vectors[selected[-1]]
+        for i in remaining:
+            similarity = math.fsum(
+                weight * latest.get(term, 0.0) for term, weight in vectors[i].items()
+            )
+            max_similarity[i] = max(max_similarity[i], similarity)
+        # max keeps the first tied index in the original ranking.
+        best = max(
+            remaining,
+            key=lambda i: lambda_mult * relevance[i] - (1.0 - lambda_mult) * max_similarity[i],
+        )
+        selected.append(best)
+        remaining.remove(best)
+    return [ranked[i] for i in selected]
 
 
 def adaptive_cutoff(
@@ -351,14 +413,24 @@ class HybridRetriever:
         adaptive: bool = False,
         min_k: int = 1,
         score_drop_ratio: float = 0.65,
+        max_chunks_per_paper: int | None = None,
+        mmr_lambda: float | None = None,
+        mode: Literal["hybrid", "bm25", "dense"] = "hybrid",
+        use_reranker: bool = True,
     ) -> list[SearchResult]:
-        """Return up to top_k hits, applying a relevance cutoff when min_score is supplied."""
+        """Use RRF scores for filtering and reporting when the reranker is disabled."""
         if min(top_k, candidate_k, rrf_k) < 0:
             raise ValueError("top_k, candidate_k, and rrf_k must be non-negative")
         if min_k < 0:
             raise ValueError("min_k must be non-negative")
         if not 0.0 < score_drop_ratio <= 1.0:
             raise ValueError("score_drop_ratio must be in (0, 1]")
+        if mode not in ("hybrid", "bm25", "dense"):
+            raise ValueError("mode must be hybrid, bm25, or dense")
+        if max_chunks_per_paper is not None and max_chunks_per_paper < 1:
+            raise ValueError("max_chunks_per_paper must be positive")
+        if mmr_lambda is not None and not 0.0 <= mmr_lambda <= 1.0:
+            raise ValueError("mmr_lambda must be in [0, 1]")
         query_tokens = _tokens(query)
         if not query_tokens or not top_k or not candidate_k:
             return []
@@ -368,16 +440,18 @@ class HybridRetriever:
             if not candidate_count:
                 return []
             sparse_ids = []
-            if self._bm25 is not None:
+            if mode != "dense" and self._bm25 is not None:
                 scores = self._bm25.get_scores(query_tokens)
                 ranked = sorted(zip(self._chunks, scores, strict=True), key=lambda item: -item[1])
                 sparse_ids = [chunk_id for chunk_id, _ in ranked[:candidate_count]]
-            dense = self._collection.query(
-                query_embeddings=self.embedder.embed([query]),
-                n_results=candidate_count,
-                include=[],
-            )
-            dense_ids = dense["ids"][0]
+            dense_ids = []
+            if mode != "bm25":
+                dense = self._collection.query(
+                    query_embeddings=self.embedder.embed([query]),
+                    n_results=candidate_count,
+                    include=[],
+                )
+                dense_ids = dense["ids"][0]
             sparse_ranks = {chunk_id: rank for rank, chunk_id in enumerate(sparse_ids, 1)}
             dense_ranks = {chunk_id: rank for rank, chunk_id in enumerate(dense_ids, 1)}
             fusion = {
@@ -390,20 +464,28 @@ class HybridRetriever:
             }
             fused_ids = sorted(fusion, key=lambda chunk_id: (-fusion[chunk_id], chunk_id))
             candidates = [self._chunks[chunk_id] for chunk_id in fused_ids[:candidate_count]]
-        rerank_scores = self.reranker.score(query, candidates)
-        reranked = sorted(
-            zip(candidates, rerank_scores, strict=True),
-            key=lambda item: (-item[1], -fusion[item[0].chunk_id], item[0].chunk_id),
-        )
+        if use_reranker:
+            rerank_scores = self.reranker.score(query, candidates)
+            reranked = sorted(
+                zip(candidates, rerank_scores, strict=True),
+                key=lambda item: (-item[1], -fusion[item[0].chunk_id], item[0].chunk_id),
+            )
+        else:
+            reranked = [(chunk, fusion[chunk.chunk_id]) for chunk in candidates]
         if min_score is not None:
             reranked = [(chunk, score) for chunk, score in reranked if score >= min_score]
-        selected = (
-            adaptive_cutoff(
-                reranked, max_k=top_k, min_k=min_k, score_drop_ratio=score_drop_ratio
+        if max_chunks_per_paper is not None:
+            reranked = cap_chunks_per_paper(reranked, max_chunks_per_paper=max_chunks_per_paper)
+        if adaptive:
+            # Cut on descending relevance before MMR can change the score order.
+            max_k = top_k if mmr_lambda is None else min(len(reranked), 2 * top_k)
+            reranked = adaptive_cutoff(
+                reranked, max_k=max_k, min_k=min_k, score_drop_ratio=score_drop_ratio
             )
-            if adaptive
-            else reranked[:top_k]
-        )
+        if mmr_lambda is not None:
+            selected = mmr_rerank(reranked, top_k=top_k, lambda_mult=mmr_lambda)
+        else:
+            selected = reranked[:top_k]
         return [
             SearchResult(
                 **chunk.model_dump(),
